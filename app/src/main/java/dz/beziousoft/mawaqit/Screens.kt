@@ -404,6 +404,15 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             text = { Text(stringResource(R.string.privacy), Modifier.verticalScroll(rememberScrollState())) },
         )
     }
+    var credits by remember { mutableStateOf(false) }
+    if (credits) {
+        AlertDialog(
+            onDismissRequest = { credits = false },
+            confirmButton = { TextButton(onClick = { credits = false }) { Text("إغلاق") } },
+            title = { Text("مصادر أصوات الأذان") },
+            text = { Text(stringResource(R.string.audio_credits), Modifier.verticalScroll(rememberScrollState())) },
+        )
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
             context.startActivity(
@@ -455,8 +464,9 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
 
         Section("صوت الأذان")
         AdhanLibrary(prefs)
+        TextButton(onClick = { credits = true }) { Text("مصادر أصوات الأذان ورخصها") }
         Text(
-            "يمكنك اختيار عدة ملفات معًا. إن لم تحدد أذانًا للفجر، يُستعمل أذان بقية الصلوات. في الوضع الصامت أو الاهتزاز يصلك إشعار دون أذان. مستوى الصوت هو مستوى صوت المنبّه.",
+            "ألغِ التحديد إن أردت إشعارًا دون أذان. إن لم تحدد أذانًا للفجر، يُستعمل أذان بقية الصلوات. في الوضع الصامت أو الاهتزاز يصلك إشعار دون أذان. مستوى الصوت هو مستوى صوت المنبّه.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -533,15 +543,9 @@ private fun AdhanLibrary(prefs: Prefs) {
         failed = uris.count { !Adhan.import(context, prefs, it) }
         refresh()
     }
-    if (ids.isEmpty()) {
-        Text(
-            "لا يوجد أذان بعد، ويُستعمل صوت الإشعار العادي.",
-            color = scheme.onBackground, style = MaterialTheme.typography.bodyLarge,
-        )
-    }
     for (id in ids) {
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text(prefs.adhanName(id), color = scheme.onBackground, style = MaterialTheme.typography.titleMedium)
+            Text(Adhan.name(prefs, id), color = scheme.onBackground, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = main == id,
@@ -562,12 +566,14 @@ private fun AdhanLibrary(prefs: Prefs) {
             }
             Row {
                 TextButton(onClick = {
-                    AdhanService.start(context, id, "تجربة الأذان", prefs.adhanName(id), preview = true)
+                    AdhanService.start(context, id, "تجربة الأذان", Adhan.name(prefs, id), preview = true)
                 }) { Text("استماع") }
-                TextButton(onClick = {
-                    Adhan.delete(context, prefs, id)
-                    refresh()
-                }) { Text("إزالة") }
+                if (!Adhan.isBuiltIn(id)) {
+                    TextButton(onClick = {
+                        Adhan.delete(context, prefs, id)
+                        refresh()
+                    }) { Text("إزالة") }
+                }
             }
         }
         HorizontalDivider(color = scheme.outlineVariant)

@@ -33,7 +33,9 @@ class Prefs(context: Context) {
     fun setOffset(p: Prayer, v: Int) = sp.edit().putInt("offset_${p.name}", v.coerceIn(-15, 15)).apply()
 
     /** معرّف الأذان المختار للفجر أو لبقية الصلوات؛ فارغ = لا شيء. */
-    fun adhanId(fajr: Boolean): String = sp.getString(if (fajr) "adhan_fajr" else "adhan_main", null).orEmpty()
+    fun adhanId(fajr: Boolean): String =
+        if (fajr) sp.getString("adhan_fajr", null) ?: Adhan.DEFAULT_FAJR
+        else sp.getString("adhan_main", null) ?: Adhan.DEFAULT_MAIN
     fun setAdhanId(fajr: Boolean, id: String) =
         sp.edit().putString(if (fajr) "adhan_fajr" else "adhan_main", id).apply()
 

@@ -20,25 +20,45 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.File
 
-/** مكتبة الأذان: ملفات اختارها المستخدم من هاتفه ونُسخت إلى داخل التطبيق. */
+/** مكتبة الأذان: تسجيلات مرفقة برخص مفتوحة (AUDIO_LICENSES.md)، وملفات يضيفها المستخدم من هاتفه. */
 object Adhan {
     private const val MAX_BYTES = 20L * 1024 * 1024
+
+    const val DEFAULT_MAIN = "raw:khalaf_1"
+    const val DEFAULT_FAJR = "raw:khalaf_fajr"
+
+    private class BuiltIn(val name: String, val res: Int)
+
+    private val BUILT_IN = linkedMapOf(
+        DEFAULT_MAIN to BuiltIn("أحمد خلف 1", R.raw.khalaf_1),
+        "raw:khalaf_2" to BuiltIn("أحمد خلف 2", R.raw.khalaf_2),
+        "raw:azeez" to BuiltIn("عاقب عزيز", R.raw.azeez),
+        DEFAULT_FAJR to BuiltIn("أحمد خلف (أذان الفجر)", R.raw.khalaf_fajr),
+    )
+
+    fun isBuiltIn(id: String): Boolean = id in BUILT_IN
+    fun name(prefs: Prefs, id: String): String = BUILT_IN[id]?.name ?: prefs.adhanName(id)
 
     private fun dir(context: Context) = File(context.filesDir, "adhans").apply { mkdirs() }
     private fun file(context: Context, id: String) = File(dir(context), id)
 
-    fun ids(context: Context): List<String> = dir(context).list().orEmpty().sorted()
+    fun ids(context: Context): List<String> = BUILT_IN.keys + dir(context).list().orEmpty().sorted()
 
-    fun uri(context: Context, id: String): Uri? =
-        if (id.isEmpty()) null else file(context, id).takeIf { it.exists() }?.let { Uri.fromFile(it) }
+    fun uri(context: Context, id: String): Uri? {
+        if (id.isEmpty()) return null
+        BUILT_IN[id]?.let { return Uri.parse("android.resource://${context.packageName}/${it.res}") }
+        return file(context, id).takeIf { it.exists() }?.let { Uri.fromFile(it) }
+    }
 
     /** المعرّف المستعمل فعلًا: أذان الفجر إن حُدد وإلا الأذان العام؛ فارغ = لا أذان. */
     fun chosen(prefs: Prefs, fajr: Boolean): String =
         if (fajr) prefs.adhanId(true).ifEmpty { prefs.adhanId(false) } else prefs.adhanId(false)
 
     fun delete(context: Context, prefs: Prefs, id: String) {
+        if (isBuiltIn(id)) return
         file(context, id).delete()
-        for (fajr in listOf(true, false)) if (prefs.adhanId(fajr) == id) prefs.setAdhanId(fajr, "")
+        if (prefs.adhanId(false) == id) prefs.setAdhanId(false, DEFAULT_MAIN)
+        if (prefs.adhanId(true) == id) prefs.setAdhanId(true, DEFAULT_FAJR)
         prefs.setAdhanName(id, null)
     }
 
@@ -70,9 +90,6 @@ object Adhan {
                 else -> displayName(context, uri)
             }
             prefs.setAdhanName(id, name)
-            // أول ملف مناسب يُختار تلقائيًا
-            val fajr = "الفجر" in title
-            if (prefs.adhanId(fajr).isEmpty()) prefs.setAdhanId(fajr, id)
             return true
         } catch (e: Exception) {
             return false
