@@ -39,7 +39,7 @@ class PrayerWidget : AppWidgetProvider() {
             val day = if (nextToday != null) today else prefs.times(now.toLocalDate().plusDays(1))
             val next = nextToday ?: Prayer.FAJR
             val at = day.date.atStartOfDay(ALGIERS).toInstant().toEpochMilli() + day[next] * 60_000L
-            val fasting = day.date in Hijri.nextRamadan(day.date, prefs.hijriShift)
+            val fasting = day.date in prefs.ramadan(day.date)
 
             val views = RemoteViews(context.packageName, R.layout.widget)
             views.setTextViewText(R.id.city, prefs.place.ar)

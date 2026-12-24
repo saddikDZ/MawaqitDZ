@@ -79,6 +79,12 @@ class OfficialTimesTest {
         assertEquals(LocalDate.of(2027, 2, 8), Hijri.nextRamadan(LocalDate.of(2026, 12, 24), 0).start)
         assertEquals(LocalDate.of(2027, 2, 9), Hijri.nextRamadan(LocalDate.of(2026, 12, 24), 1).start)
         assertEquals(LocalDate.of(2027, 2, 9), Hijri.nextRamadan(LocalDate.of(2027, 3, 1), 1).start)
+        // رمضان 1448: حسابيًا 29 يومًا، ويُعرض 30 حتى تثبت الرؤية
+        assertEquals("30 رمضان 1448", Hijri.format(LocalDate.of(2027, 3, 9), 0, 30))
+        assertEquals("1 شوال 1448", Hijri.format(LocalDate.of(2027, 3, 10), 0, 30))
+        assertEquals("1 شوال 1448", Hijri.format(LocalDate.of(2027, 3, 9), 0, 29))
+        assertEquals("29 رمضان 1448", Hijri.format(LocalDate.of(2027, 3, 8), 0, 29))
+        assertEquals("16 رجب 1448", Hijri.format(LocalDate.of(2026, 12, 25), 0, 30))
         assertEquals(69, WILAYAS.map { it.id }.toSet().size)
     }
 
@@ -91,6 +97,22 @@ class OfficialTimesTest {
             val seat = all.single { it.wilayaId == w.id && it.isSeat }
             assertTrue(w.fr, abs(seat.lat - w.lat) < 0.001 && abs(seat.lon - w.lon) < 0.001)
         }
+    }
+
+    @Test
+    fun tripIftar() {
+        val all = Communes.parse(java.io.File("src/main/res/raw/communes.csv").readText())
+        val algiers = all.first { it.wilayaId == 16 && it.isSeat }
+        val oran = all.first { it.wilayaId == 31 && it.isSeat }
+        val date = LocalDate.of(2027, 2, 20)
+        fun go(depart: Int, duration: Int) = Trip.iftar(algiers, oran, date, depart, duration, all)
+        val a = go(20 * 60, 300)
+        val b = go(10 * 60, 300)
+        val r = go(16 * 60, 300)
+        assertEquals(Trip.Where.AT_START, a.where)
+        assertEquals(Trip.Where.AT_END, b.where)
+        assertEquals(Trip.Where.ON_ROAD, r.where)
+        assertTrue(r.minute in a.minute..b.minute && a.minute < b.minute)
     }
 
     private fun minutes(s: String) = s.substring(0, 2).toInt() * 60 + s.substring(3).toInt()

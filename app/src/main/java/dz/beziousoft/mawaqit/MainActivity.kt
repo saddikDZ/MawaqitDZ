@@ -125,6 +125,12 @@ fun App() {
         return
     }
 
+    var trip by rememberSaveable { mutableStateOf(false) }
+    if (trip) {
+        TripScreen(prefs) { trip = false }
+        return
+    }
+
     val tabs = listOf(
         "المواقيت" to R.drawable.ic_clock,
         "رمضان" to R.drawable.ic_moon,
@@ -147,7 +153,7 @@ fun App() {
         Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
             when (tab) {
                 0 -> TodayScreen(prefs, version) { picking = true }
-                1 -> RamadanScreen(prefs, version) { picking = true }
+                1 -> RamadanScreen(prefs, version, onTrip = { trip = true }) { picking = true }
                 else -> SettingsScreen(prefs, version, changed)
             }
         }

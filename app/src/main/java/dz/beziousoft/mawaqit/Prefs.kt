@@ -47,6 +47,14 @@ class Prefs(context: Context) {
         get() = sp.getInt("hijriShift", 0)
         set(v) = sp.edit().putInt("hijriShift", v).apply()
 
+    /** 30 حتى تثبت رؤية هلال شوال ليلة الثلاثين. */
+    var ramadanDays: Int
+        get() = sp.getInt("ramadanDays", 30)
+        set(v) = sp.edit().putInt("ramadanDays", v).apply()
+
+    fun ramadan(date: LocalDate): Ramadan = Hijri.nextRamadan(date, hijriShift, ramadanDays)
+    fun hijri(date: LocalDate): String = Hijri.format(date, hijriShift, ramadanDays)
+
     /** دقائق التنبيه قبل الإمساك في رمضان؛ 0 = بلا تنبيه. */
     var imsakAlert: Int
         get() = sp.getInt("imsakAlert", 15)

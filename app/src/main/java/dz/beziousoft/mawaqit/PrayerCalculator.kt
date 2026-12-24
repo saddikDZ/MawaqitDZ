@@ -96,17 +96,26 @@ object Hijri {
         "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة",
     )
 
-    fun format(date: LocalDate, shift: Int): String {
-        val h = HijrahDate.from(date.minusDays(shift.toLong()))
+    /** days: عدد أيام رمضان المعتمد (29 أو 30)، وقد يخالف الحساب بيوم بعد رؤية الهلال. */
+    fun format(date: LocalDate, shift: Int, days: Int = 30): String {
+        val r = nextRamadan(date, shift, days)
+        if (date in r) return "${date.toEpochDay() - r.start.toEpochDay() + 1} رمضان ${r.year}"
+        var h = HijrahDate.from(date.minusDays(shift.toLong()))
+        val month = h.get(ChronoField.MONTH_OF_YEAR)
+        if (month == 9 || month == 10) {
+            // نهاية رمضان الفعلية تزيح شوال بالفارق نفسه
+            val computed = HijrahDate.of(h.get(ChronoField.YEAR), 9, 1).lengthOfMonth()
+            h = HijrahDate.from(date.minusDays(shift.toLong() + days - computed))
+        }
         return "${h.get(ChronoField.DAY_OF_MONTH)} ${MONTHS[h.get(ChronoField.MONTH_OF_YEAR) - 1]} ${h.get(ChronoField.YEAR)}"
     }
 
     /** رمضان الجاري، أو القادم إن انتهى أو لم يبدأ. */
-    fun nextRamadan(today: LocalDate, shift: Int): Ramadan {
+    fun nextRamadan(today: LocalDate, shift: Int, days: Int = 30): Ramadan {
         var year = HijrahDate.from(today).get(ChronoField.YEAR)
         while (true) {
             val first = HijrahDate.of(year, 9, 1)
-            val r = Ramadan(year, LocalDate.from(first).plusDays(shift.toLong()), first.lengthOfMonth())
+            val r = Ramadan(year, LocalDate.from(first).plusDays(shift.toLong()), days)
             if (!today.isAfter(r.end)) return r
             year++
         }

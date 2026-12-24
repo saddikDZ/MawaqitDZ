@@ -161,7 +161,7 @@ fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
     val today = now.toLocalDate()
     val t = remember(today, version) { prefs.times(today) }
     val tomorrow = remember(today, version) { prefs.times(today.plusDays(1)) }
-    val ramadan = remember(today, version) { Hijri.nextRamadan(today, prefs.hijriShift) }
+    val ramadan = remember(today, version) { prefs.ramadan(today) }
     val second = now.secondOfDay()
     val next = Prayer.entries.firstOrNull { it != Prayer.SUNRISE && t[it] * 60L > second }
     val left = if (next != null) t[next] * 60L - second else tomorrow[Prayer.FAJR] * 60L + 86_400L - second
@@ -181,7 +181,7 @@ fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
                 fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall,
             )
             Text(today.longAr(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
-            Text(Hijri.format(today, prefs.hijriShift), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            Text(prefs.hijri(today), color = Color.White, style = MaterialTheme.typography.bodyLarge)
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (fasting) TimeRow("الإمساك", t.imsak, false)
@@ -237,14 +237,17 @@ private fun SunArc(t: DayTimes, minute: Float) {
 // ---------------------------------------------------------------- رمضان
 
 @Composable
-fun RamadanScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
+fun RamadanScreen(prefs: Prefs, version: Int, onTrip: () -> Unit, onPick: () -> Unit) {
     val context = LocalContext.current
     val now = rememberNow()
     val today = now.toLocalDate()
-    val ramadan = remember(today, version) { Hijri.nextRamadan(today, prefs.hijriShift) }
+    val ramadan = remember(today, version) { prefs.ramadan(today) }
     val days = remember(ramadan, version) {
         List(ramadan.length) { prefs.times(ramadan.start.plusDays(it.toLong())) }
     }
+
+    var printing by remember { mutableStateOf(false) }
+    if (printing) PrintDialog(prefs, ramadan) { printing = false }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -253,6 +256,13 @@ fun RamadanScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
                 RamadanCounter(prefs, version, ramadan, now)
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { ShareImage.share(context, prefs, ramadan) }) { Text("مشاركة الإمساكية كصورة") }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(onClick = onTrip, modifier = Modifier.weight(1f)) { Text("إفطار المسافر") }
+                OutlinedButton(onClick = { printing = true }, modifier = Modifier.weight(1f)) { Text("ورقة للطباعة") }
             }
             Text(
                 "الإمساك احتياط قبل الفجر بـ${PrayerCalculator.IMSAK_BEFORE_FAJR} دقائق. " +
@@ -272,6 +282,37 @@ fun RamadanScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun PrintDialog(prefs: Prefs, ramadan: Ramadan, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("إمساكية للتعليق") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ورقة A4 لـ${prefs.placeLabel}.")
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(45) }, singleLine = true,
+                    label = { Text("اسم المسجد أو المؤسسة (اختياري)") },
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                PrintImsakiya.print(context, prefs, ramadan, name.trim())
+                onClose()
+            }) { Text("طباعة") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                PrintImsakiya.share(context, prefs, ramadan, name.trim())
+                onClose()
+            }) { Text("مشاركة PDF") }
+        },
+    )
 }
 
 @Composable
@@ -355,7 +396,7 @@ private fun nearest(l: Location, communes: List<Commune>): Commune = communes.mi
 
 /** اختيار الولاية ثم البلدية. البحث يشمل الولايات والبلديات معًا. */
 @Composable
-fun WilayaScreen(prefs: Prefs, onClose: () -> Unit, onSelect: (Commune) -> Unit) {
+fun WilayaScreen(prefs: Prefs, title: String = "اختر ولايتك", onClose: () -> Unit, onSelect: (Commune) -> Unit) {
     val context = LocalContext.current
     val communes = remember { Communes.all(context) }
     // الاسم المطبّع يُحسب مرة واحدة ليبقى البحث سريعًا
@@ -384,7 +425,7 @@ fun WilayaScreen(prefs: Prefs, onClose: () -> Unit, onSelect: (Commune) -> Unit)
     }.map { it.first }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TitleBar(if (open == 0) "اختر ولايتك" else "ولاية ${WILAYAS.first { it.id == open }.ar}")
+        TitleBar(if (open == 0) title else "ولاية ${WILAYAS.first { it.id == open }.ar}")
         Column(Modifier.weight(1f).navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -490,7 +531,7 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
         }
     }
     val today = LocalDate.now(ALGIERS)
-    val start = remember(version, today) { Hijri.nextRamadan(today, prefs.hijriShift).start }
+    val start = remember(version, today) { prefs.ramadan(today).start }
 
     Column(Modifier.fillMaxSize()) {
     TitleBar("الإعدادات")
@@ -569,6 +610,15 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             Stepper(start.shortAr(), { shift > -1 }, { shift < 1 }) {
                 shift += it
                 prefs.hijriShift = shift
+                changed()
+            }
+        }
+
+        var length by remember { mutableIntStateOf(prefs.ramadanDays) }
+        SettingRow("عدد أيام رمضان") {
+            Stepper("$length", { length > 29 }, { length < 30 }) {
+                length += it
+                prefs.ramadanDays = length
                 changed()
             }
         }
@@ -729,7 +779,7 @@ private fun openBatterySettings(context: Context) {
 }
 
 @Composable
-private fun TitleBar(title: String) = Hero(listOf(Ink, Ink)) {
+fun TitleBar(title: String) = Hero(listOf(Ink, Ink)) {
     Text(title, Modifier.fillMaxWidth(), color = Color.White, style = MaterialTheme.typography.headlineSmall)
 }
 
@@ -742,7 +792,7 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun SettingRow(label: String, control: @Composable () -> Unit) {
+fun SettingRow(label: String, control: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -754,7 +804,7 @@ private fun SettingRow(label: String, control: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Stepper(value: String, canLess: () -> Boolean, canMore: () -> Boolean, onStep: (Int) -> Unit) {
+fun Stepper(value: String, canLess: () -> Boolean, canMore: () -> Boolean, onStep: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { onStep(1) }, enabled = canMore()) { Text("+", fontSize = 22.sp) }
         Text(
