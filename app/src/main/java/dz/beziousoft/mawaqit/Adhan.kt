@@ -42,7 +42,7 @@ object Adhan {
     private fun dir(context: Context) = File(context.filesDir, "adhans").apply { mkdirs() }
     private fun file(context: Context, id: String) = File(dir(context), id)
 
-    fun ids(context: Context): List<String> = BUILT_IN.keys + dir(context).list().orEmpty().sorted()
+    fun ids(context: Context): List<String> = BUILT_IN.keys.toList() + dir(context).list().orEmpty().sorted()
 
     fun uri(context: Context, id: String): Uri? {
         if (id.isEmpty()) return null
