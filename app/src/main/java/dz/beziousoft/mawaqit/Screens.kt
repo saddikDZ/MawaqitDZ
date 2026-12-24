@@ -1,0 +1,525 @@
+package dz.beziousoft.mawaqit
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+
+@Composable
+private fun rememberNow(): ZonedDateTime {
+    val now by produceState(ZonedDateTime.now(ALGIERS)) {
+        while (true) {
+            delay(1000L - System.currentTimeMillis() % 1000L)
+            value = ZonedDateTime.now(ALGIERS)
+        }
+    }
+    return now
+}
+
+private fun countdown(seconds: Long): String =
+    String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+
+private fun ZonedDateTime.secondOfDay(): Long = toLocalTime().toSecondOfDay().toLong()
+
+/** ألوان السماء حسب الفترة من اليوم. كلها داكنة بما يكفي للنص الأبيض. */
+private fun sky(minute: Int, t: DayTimes): List<Color> = when {
+    minute < t[Prayer.FAJR] -> listOf(Color(0xFF0B1725), Color(0xFF1B3354))
+    minute < t[Prayer.SUNRISE] -> listOf(Color(0xFF1A2F5A), Color(0xFF8A4B62))
+    minute < t[Prayer.ASR] -> listOf(Color(0xFF174A84), Color(0xFF2B6CA8))
+    minute < t.maghrib -> listOf(Color(0xFF1F4A78), Color(0xFF8A5A2B))
+    minute < t[Prayer.ISHA] -> listOf(Color(0xFF2A2550), Color(0xFF9A4530))
+    else -> listOf(Color(0xFF0B1725), Color(0xFF1B3354))
+}
+
+@Composable
+private fun Hero(colors: List<Color>, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(Brush.verticalGradient(colors))
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
+@Composable
+private fun WilayaButton(prefs: Prefs, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(prefs.wilaya.ar, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+        TextButton(onClick = onPick) { Text("تغيير الولاية", color = Gold) }
+    }
+}
+
+// ---------------------------------------------------------------- المواقيت
+
+@Composable
+fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
+    val now = rememberNow()
+    val today = now.toLocalDate()
+    val t = remember(today, version) { prefs.times(today) }
+    val tomorrow = remember(today, version) { prefs.times(today.plusDays(1)) }
+    val ramadan = remember(today, version) { Hijri.nextRamadan(today, prefs.hijriShift) }
+    val second = now.secondOfDay()
+    val next = Prayer.entries.firstOrNull { it != Prayer.SUNRISE && t[it] * 60L > second }
+    val left = if (next != null) t[next] * 60L - second else tomorrow[Prayer.FAJR] * 60L + 86_400L - second
+    val shown = next ?: Prayer.FAJR
+    val fasting = today in ramadan
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Hero(sky((second / 60).toInt(), t)) {
+            WilayaButton(prefs, onPick)
+            SunArc(t, (second / 60f))
+            Text(
+                if (fasting && shown == Prayer.MAGHRIB) "بقي على الإفطار" else "بقي على ${shown.ar}",
+                color = Color.White, style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                countdown(left), color = Color.White, fontSize = 46.sp, lineHeight = 58.sp,
+                fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(today.longAr(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            Text(Hijri.format(today, prefs.hijriShift), color = Color.White, style = MaterialTheme.typography.bodyLarge)
+        }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            if (fasting) TimeRow("الإمساك", t.imsak, false)
+            for (p in Prayer.entries) {
+                val name = if (fasting && p == Prayer.MAGHRIB) "المغرب والإفطار" else p.ar
+                TimeRow(name, t[p], p == next)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeRow(name: String, minute: Int, active: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) scheme.secondaryContainer else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val weight = if (active) FontWeight.Bold else FontWeight.Medium
+        val color = if (active) scheme.onSecondaryContainer else scheme.onSurface
+        Text(name, color = color, fontWeight = weight, style = MaterialTheme.typography.titleMedium)
+        Text(hhmm(minute), color = color, fontWeight = weight, fontSize = 20.sp, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** قوس الشمس من الشروق (يمينًا) إلى المغرب (يسارًا)؛ تختفي الشمس ليلًا. */
+@Composable
+private fun SunArc(t: DayTimes, minute: Float) {
+    Canvas(Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp)) {
+        val pad = 10.dp.toPx()
+        val rx = size.width / 2 - pad
+        val ry = size.height - 2 * pad
+        val cx = size.width / 2
+        val cy = size.height - pad
+        drawArc(
+            color = Color.White.copy(alpha = 0.45f), startAngle = 180f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(cx - rx, cy - ry), size = Size(rx * 2, ry * 2), style = Stroke(2.dp.toPx()),
+        )
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(0f, cy), Offset(size.width, cy), 1.dp.toPx())
+        fun point(m: Float): Offset {
+            val a = (m - t[Prayer.SUNRISE]) / (t.maghrib - t[Prayer.SUNRISE]) * PI
+            return Offset(cx + rx * cos(a).toFloat(), cy - ry * sin(a).toFloat())
+        }
+        for (p in listOf(Prayer.DHUHR, Prayer.ASR)) drawCircle(Color.White, 3.dp.toPx(), point(t[p].toFloat()))
+        if (minute >= t[Prayer.SUNRISE] && minute <= t.maghrib) drawCircle(Gold, 9.dp.toPx(), point(minute))
+    }
+}
+
+// ---------------------------------------------------------------- رمضان
+
+@Composable
+fun RamadanScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
+    val context = LocalContext.current
+    val now = rememberNow()
+    val today = now.toLocalDate()
+    val ramadan = remember(today, version) { Hijri.nextRamadan(today, prefs.hijriShift) }
+    val days = remember(ramadan, version) {
+        List(ramadan.length) { prefs.times(ramadan.start.plusDays(it.toLong())) }
+    }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Hero(listOf(Color(0xFF0B1725), Color(0xFF2A2550))) {
+                WilayaButton(prefs, onPick)
+                RamadanCounter(prefs, version, ramadan, now)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { ShareImage.share(context, prefs, ramadan) }) { Text("مشاركة الإمساكية كصورة") }
+            }
+            Text(
+                "الإمساك احتياط قبل الفجر بـ${PrayerCalculator.IMSAK_BEFORE_FAJR} دقائق. " +
+                    "تثبت بداية الشهر برؤية الهلال، ويمكن تعديلها من الإعدادات.",
+                Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
+            ImsakiyaRow("", "اليوم", "الإمساك", "الفجر", "الإفطار", header = true, active = false)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+        items(days.size) { i ->
+            val d = days[i]
+            ImsakiyaRow(
+                "${i + 1}", "${d.date.dayName()} ${d.date.shortAr()}",
+                hhmm(d.imsak), hhmm(d[Prayer.FAJR]), hhmm(d.maghrib),
+                header = false, active = d.date == today,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RamadanCounter(prefs: Prefs, version: Int, ramadan: Ramadan, now: ZonedDateTime) {
+    val today = now.toLocalDate()
+    if (today !in ramadan) {
+        val days = ramadan.start.toEpochDay() - today.toEpochDay()
+        Text("بقي على رمضان ${ramadan.year}", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("$days يومًا", color = Color.White, fontSize = 40.sp, lineHeight = 54.sp, style = MaterialTheme.typography.headlineSmall)
+        Text("المنتظر: ${ramadan.start.longAr()}", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+        return
+    }
+    val t = remember(today, version) { prefs.times(today) }
+    val tomorrow = remember(today, version) { prefs.times(today.plusDays(1)) }
+    val second = now.secondOfDay()
+    val (label, left) = when {
+        second < t.imsak * 60L -> "بقي على الإمساك" to t.imsak * 60L - second
+        second < t.maghrib * 60L -> "بقي على الإفطار" to t.maghrib * 60L - second
+        today == ramadan.end -> "تقبل الله صيامكم" to null
+        else -> "بقي على الإمساك" to tomorrow.imsak * 60L + 86_400L - second
+    }
+    Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium)
+    if (left != null) {
+        Text(countdown(left), color = Gold, fontSize = 46.sp, lineHeight = 58.sp, style = MaterialTheme.typography.headlineSmall)
+    }
+    Text(
+        "الإمساك ${hhmm(t.imsak)}  ·  الإفطار ${hhmm(t.maghrib)}",
+        color = Color.White, style = MaterialTheme.typography.titleMedium,
+    )
+}
+
+@Composable
+private fun ImsakiyaRow(
+    n: String, day: String, imsak: String, fajr: String, iftar: String, header: Boolean, active: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (active) scheme.secondaryContainer else Color.Transparent)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium
+        val color = if (header) scheme.onSurfaceVariant else scheme.onSurface
+        Text(n, Modifier.width(28.dp), color = scheme.onSurfaceVariant, style = style)
+        Text(day, Modifier.weight(1.9f), color = color, style = style)
+        Text(imsak, Modifier.weight(1f), color = color, style = style, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(fajr, Modifier.weight(1f), color = color, style = style, textAlign = TextAlign.Center)
+        Text(iftar, Modifier.weight(1f), color = color, style = style, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+// ---------------------------------------------------------------- اختيار الولاية
+
+private fun normalize(s: String): String =
+    java.text.Normalizer.normalize(s.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}"), "")
+        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ة', 'ه').replace('ى', 'ي')
+
+/** آخر موقع تقريبي يعرفه الهاتف. لا يغادر الموقع الجهاز. */
+private fun lastLocation(context: Context): Location? {
+    if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+    val lm = context.getSystemService(LocationManager::class.java)
+    return lm.getProviders(true)
+        .mapNotNull { provider ->
+            try {
+                lm.getLastKnownLocation(provider)
+            } catch (e: SecurityException) {
+                null
+            }
+        }
+        .maxByOrNull { it.time }
+}
+
+private fun nearest(l: Location): Wilaya = WILAYAS.minBy {
+    val out = FloatArray(1)
+    Location.distanceBetween(l.latitude, l.longitude, it.lat, it.lon, out)
+    out[0]
+}
+
+@Composable
+fun WilayaScreen(selected: Int, onSelect: (Wilaya) -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    val locate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val l = if (granted) lastLocation(context) else null
+        when {
+            !granted -> message = "لم يُمنح إذن الموقع. اختر ولايتك من القائمة."
+            l == null -> message = "الموقع غير متاح الآن. اختر ولايتك من القائمة."
+            else -> onSelect(nearest(l))
+        }
+    }
+    val q = normalize(query.trim())
+    val list = WILAYAS.filter { q.isEmpty() || it.id.toString() == q || normalize(it.ar).contains(q) || normalize(it.fr).contains(q) }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        TitleBar("اختر ولايتك")
+        Column(Modifier.weight(1f).navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, label = { Text("الاسم أو الرقم") },
+        )
+        OutlinedButton(
+            onClick = { locate.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        ) { Text("أقرب مقر ولاية إلى موقعي") }
+        if (message.isNotEmpty()) {
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            items(list, key = { it.id }) { w ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (w.id == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .clickable { onSelect(w) }
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                ) {
+                    val color = MaterialTheme.colorScheme.onBackground
+                    Text("${w.id}", Modifier.width(36.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    Text(w.ar, Modifier.weight(1f), color = color, style = MaterialTheme.typography.titleMedium)
+                    Text(w.fr, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- الإعدادات
+
+@Composable
+fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
+    val context = LocalContext.current
+    var check by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        // يعيد فحص الأذونات بعد الرجوع من إعدادات الهاتف
+        while (true) {
+            delay(1500)
+            check++
+        }
+    }
+    val exact = remember(check) { Alarms.canBeExact(context) }
+    val canNotify = remember(check) {
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
+    }
+    val today = LocalDate.now(ALGIERS)
+    val start = remember(version, today) { Hijri.nextRamadan(today, prefs.hijriShift).start }
+
+    Column(Modifier.fillMaxSize()) {
+    TitleBar("الإعدادات")
+    Column(
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (!canNotify && Build.VERSION.SDK_INT >= 33) {
+            Permission("التنبيهات متوقفة. اسمح بها ليصلك وقت الصلاة.", "السماح بالتنبيهات") {
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (!exact && Build.VERSION.SDK_INT >= 31) {
+            Permission("قد تتأخر التنبيهات بضع دقائق ما لم تسمح بالمنبّه الدقيق.", "السماح بالمنبّه الدقيق") {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
+                )
+            }
+        }
+
+        Section("التنبيهات")
+        for (p in Prayer.entries) {
+            var on by remember(p) { mutableStateOf(prefs.notify(p)) }
+            SettingRow(p.ar) {
+                Switch(checked = on, onCheckedChange = {
+                    on = it
+                    prefs.setNotify(p, it)
+                    changed()
+                })
+            }
+        }
+
+        Section("رمضان")
+        var alert by remember { mutableIntStateOf(prefs.imsakAlert) }
+        SettingRow("تنبيه قبل الإمساك") {
+            Stepper(if (alert == 0) "بلا" else "$alert د", { alert > 0 }, { alert < 60 }) {
+                alert += it * 5
+                prefs.imsakAlert = alert
+                changed()
+            }
+        }
+        var shift by remember { mutableIntStateOf(prefs.hijriShift) }
+        SettingRow("بداية رمضان") {
+            Stepper(start.shortAr(), { shift > -1 }, { shift < 1 }) {
+                shift += it
+                prefs.hijriShift = shift
+                changed()
+            }
+        }
+
+        Section("تعديل المواقيت بالدقائق")
+        for (p in Prayer.entries) {
+            var v by remember(p) { mutableIntStateOf(prefs.offset(p)) }
+            SettingRow(p.ar) {
+                Stepper(if (v > 0) "+$v" else "$v", { v > -15 }, { v < 15 }) {
+                    v += it
+                    prefs.setOffset(p, v)
+                    changed()
+                }
+            }
+        }
+
+        Text(
+            "المواقيت محسوبة فلكيًا لمقر الولاية. عند الاختلاف، المرجع هو رزنامة وزارة الشؤون الدينية والأوقاف وأذان مسجدك.\n" +
+                "BeziouSoft",
+            Modifier.padding(vertical = 20.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    }
+}
+
+@Composable
+private fun TitleBar(title: String) = Hero(listOf(Ink, Ink)) {
+    Text(title, Modifier.fillMaxWidth(), color = Color.White, style = MaterialTheme.typography.headlineSmall)
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title, Modifier.padding(top = 16.dp, bottom = 4.dp),
+        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge,
+    )
+}
+
+@Composable
+private fun SettingRow(label: String, control: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodyLarge)
+        control()
+    }
+}
+
+@Composable
+private fun Stepper(value: String, canLess: () -> Boolean, canMore: () -> Boolean, onStep: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { onStep(1) }, enabled = canMore()) { Text("+", fontSize = 22.sp) }
+        Text(
+            value, Modifier.width(76.dp), textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.labelLarge,
+        )
+        TextButton(onClick = { onStep(-1) }, enabled = canLess()) { Text("−", fontSize = 22.sp) }
+    }
+}
+
+@Composable
+private fun Permission(text: String, action: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.bodyLarge)
+        Button(onClick = onClick) { Text(action) }
+    }
+}
