@@ -2,5 +2,7 @@
     <style name="Theme.Mawaqit" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ink</item>
     </style>
+    <color name="gold">#F2B84B</color>
+    <color name="white">#FFFFFF</color>
     <color name="ink">#12263F</color>
 </resources>

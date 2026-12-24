@@ -11,8 +11,8 @@ android {
         applicationId = "dz.beziousoft.mawaqit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
     signingConfigs {
         // مفتاح تجريبي ثابت: يسمح بتحديث النسخة التجريبية دون حذفها. لا يُستعمل للنشر.
@@ -22,6 +22,19 @@ android {
             keyAlias = "test"
             keyPassword = "android"
         }
+        // مفتاح النشر لا يُحفظ في المستودع: يأتي من GitHub Secrets.
+        val releaseStore = System.getenv("RELEASE_STORE_FILE")
+        if (!releaseStore.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("RELEASE_PASSWORD")
+                keyAlias = "upload"
+                keyPassword = System.getenv("RELEASE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

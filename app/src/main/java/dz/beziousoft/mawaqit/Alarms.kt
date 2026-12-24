@@ -16,7 +16,7 @@ import androidx.core.app.NotificationCompat
 import java.time.Instant
 import java.time.LocalDate
 
-/** يُجدول دائمًا التنبيه القادم فقط، وعند إطلاقه يُجدول الذي بعده. */
+/** يُجدول دائمًا الحدث القادم فقط، وعند إطلاقه يُجدول الذي بعده. عنوان فارغ = تحديث الويدجت بصمت. */
 object Alarms {
     private class Event(val at: Long, val title: String, val text: String)
 
@@ -39,6 +39,22 @@ object Alarms {
             canBeExact(context) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
             else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
         }
+        PrayerWidget.updateAll(context, after)
+    }
+
+    /** تنبيه تجريبي بعد دقيقة، يمر بالمسار نفسه الذي تمر به تنبيهات الصلاة. */
+    fun scheduleTest(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val at = System.currentTimeMillis() + 60_000L
+        val intent = Intent(context, AlarmReceiver::class.java)
+            .putExtra("title", "التنبيه يعمل")
+            .putExtra("text", "هذا تنبيه تجريبي من مواقيت الجزائر")
+            .putExtra("at", at)
+        val pi = PendingIntent.getBroadcast(
+            context, 4, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (canBeExact(context)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     private fun nextEvent(prefs: Prefs, after: Long): Event? {
@@ -55,8 +71,9 @@ object Alarms {
         fun at(m: Int) = date.atStartOfDay(ALGIERS).toInstant().toEpochMilli() + m * 60_000L
         val list = mutableListOf<Event>()
         for (p in Prayer.entries) {
-            if (!prefs.notify(p)) continue
+            if (p == Prayer.SUNRISE && !prefs.notify(p)) continue
             val title = when {
+                !prefs.notify(p) -> ""
                 p == Prayer.MAGHRIB && fasting -> "حان وقت الإفطار"
                 p == Prayer.SUNRISE -> "شروق الشمس"
                 else -> "حان وقت صلاة ${p.ar}"
@@ -117,8 +134,9 @@ class AlarmReceiver : BroadcastReceiver() {
         val at = intent.getLongExtra("at", 0L)
         val now = System.currentTimeMillis()
         // تنبيه تأخر أكثر من 20 دقيقة (الهاتف كان مغلقًا مثلًا) لا يُعرض
-        if (now - at < 20 * 60_000L) {
-            Alarms.show(context, intent.getStringExtra("title").orEmpty(), intent.getStringExtra("text").orEmpty())
+        val title = intent.getStringExtra("title").orEmpty()
+        if (title.isNotEmpty() && now - at < 20 * 60_000L) {
+            Alarms.show(context, title, intent.getStringExtra("text").orEmpty())
         }
         Alarms.scheduleNext(context, maxOf(at, now))
     }

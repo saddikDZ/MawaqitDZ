@@ -1,6 +1,7 @@
 package dz.beziousoft.mawaqit
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -390,6 +394,18 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
+    val unrestricted = remember(check) {
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    }
+    var privacy by remember { mutableStateOf(false) }
+    if (privacy) {
+        AlertDialog(
+            onDismissRequest = { privacy = false },
+            confirmButton = { TextButton(onClick = { privacy = false }) { Text("إغلاق") } },
+            title = { Text("سياسة الخصوصية") },
+            text = { Text(stringResource(R.string.privacy), Modifier.verticalScroll(rememberScrollState())) },
+        )
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
             context.startActivity(
@@ -419,6 +435,14 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             }
         }
 
+        if (!unrestricted) {
+            Permission(
+                "توفير البطارية قد يوقف التنبيهات والتطبيق مغلق. اختر «${stringResource(R.string.app_name)}» من القائمة واجعله «بلا قيود».\n" +
+                    batteryTip(),
+                "فتح إعدادات البطارية",
+            ) { openBatterySettings(context) }
+        }
+
         Section("التنبيهات")
         for (p in Prayer.entries) {
             var on by remember(p) { mutableStateOf(prefs.notify(p)) }
@@ -429,6 +453,21 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
                     changed()
                 })
             }
+        }
+
+        var testing by remember { mutableStateOf(false) }
+        OutlinedButton(
+            onClick = {
+                Alarms.scheduleTest(context)
+                testing = true
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("تجربة التنبيه بعد دقيقة") }
+        if (testing) {
+            Text(
+                "أغلق التطبيق وأطفئ الشاشة. إن لم يصلك التنبيه بعد دقيقة، راجع الأذونات وإعدادات البطارية.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
         }
 
         Section("رمضان")
@@ -461,13 +500,33 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             }
         }
 
+        TextButton(onClick = { privacy = true }, modifier = Modifier.padding(top = 12.dp)) { Text("سياسة الخصوصية") }
         Text(
             "المواقيت محسوبة فلكيًا لمقر الولاية. عند الاختلاف، المرجع هو رزنامة وزارة الشؤون الدينية والأوقاف وأذان مسجدك.\n" +
                 "BeziouSoft",
-            Modifier.padding(vertical = 20.dp),
+            Modifier.padding(bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
     }
+    }
+}
+
+/** نصيحة إضافية للهواتف التي توقف التطبيقات بإعدادات خاصة بها. */
+private fun batteryTip(): String = when (Build.MANUFACTURER.lowercase(Locale.ROOT)) {
+    "xiaomi", "redmi", "poco" -> "على Xiaomi: فعّل أيضًا «التشغيل التلقائي» من معلومات التطبيق."
+    "oppo", "realme", "oneplus", "vivo" -> "على هذا الهاتف: اسمح أيضًا بالتشغيل التلقائي والنشاط في الخلفية من معلومات التطبيق."
+    "samsung" -> "على Samsung: أبعد التطبيق أيضًا عن قائمة «التطبيقات في وضع السكون»."
+    "huawei", "honor" -> "على هذا الهاتف: اجعل «تشغيل التطبيق» يدويًا وفعّل خياراته كلها."
+    else -> ""
+}
+
+private fun openBatterySettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    } catch (e: ActivityNotFoundException) {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+        )
     }
 }
 
