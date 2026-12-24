@@ -14,9 +14,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -53,15 +55,19 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -100,18 +106,32 @@ private fun sky(minute: Int, t: DayTimes): List<Color> = when {
     else -> listOf(Color(0xFF0B1725), Color(0xFF1B3354))
 }
 
+/** رأس الشاشة. مع photo تظهر صورة المسجد تحت ألوان السماء، أغمق في الأسفل ليبقى النص واضحًا. */
 @Composable
-private fun Hero(colors: List<Color>, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(Brush.verticalGradient(colors))
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content,
-    )
+private fun Hero(colors: List<Color>, photo: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))) {
+        val tint = if (photo) {
+            val base = lerp(colors.last(), Color(0xFF0B1725), 0.55f)
+            listOf(colors.first().copy(alpha = 0.40f), base.copy(alpha = 0.84f))
+        } else {
+            colors
+        }
+        if (photo) {
+            Image(
+                painterResource(R.drawable.mosque), contentDescription = null, modifier = Modifier.matchParentSize(),
+                alignment = BiasAlignment(0f, -0.6f), contentScale = ContentScale.Crop,
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(tint))
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -142,7 +162,7 @@ fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
     val fasting = today in ramadan
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Hero(sky((second / 60).toInt(), t)) {
+        Hero(sky((second / 60).toInt(), t), photo = true) {
             WilayaButton(prefs, onPick)
             SunArc(t, (second / 60f))
             Text(
@@ -221,7 +241,7 @@ fun RamadanScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Hero(listOf(Color(0xFF0B1725), Color(0xFF2A2550))) {
+            Hero(listOf(Color(0xFF0B1725), Color(0xFF2A2550)), photo = true) {
                 WilayaButton(prefs, onPick)
                 RamadanCounter(prefs, version, ramadan, now)
                 Spacer(Modifier.height(10.dp))
