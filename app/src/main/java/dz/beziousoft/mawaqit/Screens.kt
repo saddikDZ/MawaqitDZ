@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -53,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -141,8 +143,13 @@ private fun WilayaButton(prefs: Prefs, onPick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(prefs.wilaya.ar, color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        TextButton(onClick = onPick) { Text("تغيير الولاية", color = Gold) }
+        Column(Modifier.weight(1f)) {
+            Text(prefs.place.ar, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            if (prefs.communeCode != 0) {
+                Text("ولاية ${prefs.wilaya.ar}", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        TextButton(onClick = onPick) { Text("تغيير المكان", color = Gold) }
     }
 }
 
@@ -340,15 +347,20 @@ private fun lastLocation(context: Context): Location? {
         .maxByOrNull { it.time }
 }
 
-private fun nearest(l: Location): Wilaya = WILAYAS.minBy {
+private fun nearest(l: Location, communes: List<Commune>): Commune = communes.minBy {
     val out = FloatArray(1)
     Location.distanceBetween(l.latitude, l.longitude, it.lat, it.lon, out)
     out[0]
 }
 
+/** اختيار الولاية ثم البلدية. البحث يشمل الولايات والبلديات معًا. */
 @Composable
-fun WilayaScreen(selected: Int, onSelect: (Wilaya) -> Unit) {
+fun WilayaScreen(prefs: Prefs, onClose: () -> Unit, onSelect: (Commune) -> Unit) {
     val context = LocalContext.current
+    val communes = remember { Communes.all(context) }
+    // الاسم المطبّع يُحسب مرة واحدة ليبقى البحث سريعًا
+    val index = remember { communes.map { it to normalize(it.ar) + "|" + normalize(it.fr) } }
+    var open by rememberSaveable { mutableIntStateOf(0) } // رقم الولاية المفتوحة؛ 0 = قائمة الولايات
     var query by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     val locate = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -356,44 +368,81 @@ fun WilayaScreen(selected: Int, onSelect: (Wilaya) -> Unit) {
         when {
             !granted -> message = "لم يُمنح إذن الموقع. اختر ولايتك من القائمة."
             l == null -> message = "الموقع غير متاح الآن. اختر ولايتك من القائمة."
-            else -> onSelect(nearest(l))
+            else -> onSelect(nearest(l, communes))
         }
     }
+    BackHandler { if (open != 0) open = 0 else onClose() }
+
     val q = normalize(query.trim())
-    val list = WILAYAS.filter { q.isEmpty() || it.id.toString() == q || normalize(it.ar).contains(q) || normalize(it.fr).contains(q) }
+    val wilayas = WILAYAS.filter {
+        open == 0 && (q.isEmpty() || it.id.toString() == q || normalize(it.ar).contains(q) || normalize(it.fr).contains(q))
+    }
+    val found = when {
+        open != 0 -> index.filter { it.first.wilayaId == open && it.second.contains(q) }
+        q.length >= 2 -> index.filter { !it.first.isSeat && it.second.contains(q) }
+        else -> emptyList()
+    }.map { it.first }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TitleBar("اختر ولايتك")
+        TitleBar(if (open == 0) "اختر ولايتك" else "ولاية ${WILAYAS.first { it.id == open }.ar}")
         Column(Modifier.weight(1f).navigationBarsPadding().imePadding().padding(horizontal = 16.dp)) {
-        OutlinedTextField(
-            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, label = { Text("الاسم أو الرقم") },
-        )
-        OutlinedButton(
-            onClick = { locate.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        ) { Text("أقرب مقر ولاية إلى موقعي") }
-        if (message.isNotEmpty()) {
-            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
-        LazyColumn(Modifier.weight(1f)) {
-            items(list, key = { it.id }) { w ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (w.id == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .clickable { onSelect(w) }
-                        .padding(horizontal = 12.dp, vertical = 13.dp),
-                ) {
-                    val color = MaterialTheme.colorScheme.onBackground
-                    Text("${w.id}", Modifier.width(36.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-                    Text(w.ar, Modifier.weight(1f), color = color, style = MaterialTheme.typography.titleMedium)
-                    Text(w.fr, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                singleLine = true, label = { Text(if (open == 0) "ولاية أو بلدية أو رقم" else "اسم البلدية") },
+            )
+            if (open == 0) {
+                OutlinedButton(
+                    onClick = { locate.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                ) { Text("أقرب بلدية إلى موقعي") }
+            } else {
+                TextButton(onClick = {
+                    open = 0
+                    query = ""
+                }) { Text("كل الولايات") }
+            }
+            if (message.isNotEmpty()) {
+                Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(wilayas, key = { "w${it.id}" }) { w ->
+                    PlaceRow("${w.id}", w.ar, w.fr, w.id == prefs.wilayaId) {
+                        open = w.id
+                        query = ""
+                    }
+                }
+                items(found, key = { "c${it.code}" }) { c ->
+                    val selected = c.wilayaId == prefs.wilayaId &&
+                        (if (c.isSeat) prefs.communeCode == 0 else prefs.communeCode == c.code)
+                    val note = when {
+                        c.isSeat -> "مقر الولاية"
+                        open == 0 -> "بلدية، ${WILAYAS.first { it.id == c.wilayaId }.ar}"
+                        else -> c.fr
+                    }
+                    PlaceRow("", c.ar, note, selected) { onSelect(c) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlaceRow(number: String, name: String, note: String, selected: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (number.isNotEmpty()) {
+            Text(number, Modifier.width(36.dp), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         }
+        Text(name, Modifier.weight(1f), color = scheme.onBackground, style = MaterialTheme.typography.titleMedium)
+        Text(note, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -429,7 +478,7 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
         AlertDialog(
             onDismissRequest = { credits = false },
             confirmButton = { TextButton(onClick = { credits = false }) { Text("إغلاق") } },
-            title = { Text("مصادر أصوات الأذان") },
+            title = { Text("مصادر الأصوات والبيانات") },
             text = { Text(stringResource(R.string.audio_credits), Modifier.verticalScroll(rememberScrollState())) },
         )
     }
@@ -484,7 +533,7 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
 
         Section("صوت الأذان")
         AdhanLibrary(prefs)
-        TextButton(onClick = { credits = true }) { Text("مصادر أصوات الأذان ورخصها") }
+        TextButton(onClick = { credits = true }) { Text("مصادر الأصوات والبيانات") }
         Text(
             "ألغِ التحديد إن أردت إشعارًا دون أذان. إن لم تحدد أذانًا للفجر، يُستعمل أذان بقية الصلوات. في الوضع الصامت أو الاهتزاز يصلك إشعار دون أذان. مستوى الصوت هو مستوى صوت المنبّه.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
@@ -537,7 +586,7 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
 
         TextButton(onClick = { privacy = true }, modifier = Modifier.padding(top = 12.dp)) { Text("سياسة الخصوصية") }
         Text(
-            "المواقيت محسوبة فلكيًا لمقر الولاية. عند الاختلاف، المرجع هو رزنامة وزارة الشؤون الدينية والأوقاف وأذان مسجدك.\n" +
+            "المواقيت محسوبة فلكيًا لمقر الولاية أو البلدية المختارة. الرزنامة الرسمية تُنشر حسب الولايات، فقد تختلف مواقيت البلدية عنها بدقائق. عند الاختلاف، المرجع هو رزنامة وزارة الشؤون الدينية والأوقاف وأذان مسجدك.\n" +
                 "BeziouSoft",
             Modifier.padding(bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,

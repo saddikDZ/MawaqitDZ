@@ -66,7 +66,7 @@ object Alarms {
 
     private fun events(prefs: Prefs, date: LocalDate): List<Event> {
         val t = prefs.times(date)
-        val city = prefs.wilaya.ar
+        val city = prefs.place.ar
         val fasting = date in Hijri.nextRamadan(date, prefs.hijriShift)
         fun at(m: Int) = date.atStartOfDay(ALGIERS).toInstant().toEpochMilli() + m * 60_000L
         val list = mutableListOf<Event>()

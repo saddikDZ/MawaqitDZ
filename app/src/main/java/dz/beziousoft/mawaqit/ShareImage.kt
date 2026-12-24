@@ -39,7 +39,7 @@ object ShareImage {
         p.color = ink
         c.drawRect(0f, 0f, width.toFloat(), 220f, p)
         text("إمساكية رمضان ${ramadan.year}", width / 2f, 100f, 60f, white, bold, Paint.Align.CENTER)
-        text("ولاية ${prefs.wilaya.ar}", width / 2f, 175f, 44f, gold, regular, Paint.Align.CENTER)
+        text(prefs.placeLabel, width / 2f, 175f, 44f, gold, regular, Paint.Align.CENTER)
 
         val cols = listOf(1030f, 930f, 490f, 330f, 150f)
         val aligns = listOf(Paint.Align.RIGHT, Paint.Align.RIGHT, Paint.Align.CENTER, Paint.Align.CENTER, Paint.Align.CENTER)
@@ -68,7 +68,7 @@ object ShareImage {
         )
 
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, "imsakiya-${prefs.wilayaId}.png")
+        val file = File(dir, "imsakiya-${prefs.wilayaId}-${prefs.communeCode}.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND)

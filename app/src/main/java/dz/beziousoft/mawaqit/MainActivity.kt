@@ -4,7 +4,6 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -117,9 +116,8 @@ fun App() {
     }
 
     if (picking) {
-        BackHandler { picking = false }
-        WilayaScreen(selected = prefs.wilayaId) {
-            prefs.wilayaId = it.id
+        WilayaScreen(prefs, onClose = { picking = false }) {
+            prefs.select(it)
             prefs.wilayaChosen = true
             changed()
             picking = false

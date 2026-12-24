@@ -8,9 +8,35 @@ class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("mawaqit", Context.MODE_PRIVATE)
 
-    var wilayaId: Int
-        get() = sp.getInt("wilaya", 16)
-        set(v) = sp.edit().putInt("wilaya", v).apply()
+    val wilayaId: Int get() = sp.getInt("wilaya", 16)
+
+    /** رمز البلدية المختارة؛ 0 = مقر الولاية. */
+    val communeCode: Int get() = sp.getInt("commune", 0)
+
+    fun select(c: Commune) {
+        val e = sp.edit().putInt("wilaya", c.wilayaId)
+        if (c.isSeat) {
+            e.putInt("commune", 0)
+        } else {
+            e.putInt("commune", c.code).putString("commune_ar", c.ar).putString("commune_fr", c.fr)
+                .putString("commune_lat", c.lat.toString()).putString("commune_lon", c.lon.toString())
+        }
+        e.apply()
+    }
+
+    /** المكان الذي تُحسب له المواقيت: البلدية المختارة أو مقر الولاية. */
+    val place: Wilaya
+        get() {
+            val lat = sp.getString("commune_lat", null)?.toDoubleOrNull()
+            val lon = sp.getString("commune_lon", null)?.toDoubleOrNull()
+            if (communeCode == 0 || lat == null || lon == null) return wilaya
+            return Wilaya(
+                wilayaId, sp.getString("commune_ar", null).orEmpty(), sp.getString("commune_fr", null).orEmpty(), lat, lon,
+            )
+        }
+
+    val placeLabel: String
+        get() = if (communeCode == 0) "ولاية ${wilaya.ar}" else "بلدية ${place.ar}، ولاية ${wilaya.ar}"
 
     var wilayaChosen: Boolean
         get() = sp.getBoolean("chosen", false)
@@ -44,5 +70,5 @@ class Prefs(context: Context) {
 
     val wilaya: Wilaya get() = WILAYAS.first { it.id == wilayaId }
     fun times(date: LocalDate): DayTimes =
-        PrayerCalculator.compute(date, wilaya, Prayer.entries.map { offset(it) })
+        PrayerCalculator.compute(date, place, Prayer.entries.map { offset(it) })
 }

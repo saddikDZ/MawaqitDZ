@@ -82,5 +82,16 @@ class OfficialTimesTest {
         assertEquals(69, WILAYAS.map { it.id }.toSet().size)
     }
 
+    @Test
+    fun communesFile() {
+        val all = Communes.parse(java.io.File("src/main/res/raw/communes.csv").readText())
+        assertEquals(1541, all.size)
+        assertEquals(1541, all.map { it.code }.toSet().size)
+        for (w in WILAYAS) {
+            val seat = all.single { it.wilayaId == w.id && it.isSeat }
+            assertTrue(w.fr, abs(seat.lat - w.lat) < 0.001 && abs(seat.lon - w.lon) < 0.001)
+        }
+    }
+
     private fun minutes(s: String) = s.substring(0, 2).toInt() * 60 + s.substring(3).toInt()
 }

@@ -42,7 +42,7 @@ class PrayerWidget : AppWidgetProvider() {
             val fasting = day.date in Hijri.nextRamadan(day.date, prefs.hijriShift)
 
             val views = RemoteViews(context.packageName, R.layout.widget)
-            views.setTextViewText(R.id.city, prefs.wilaya.ar)
+            views.setTextViewText(R.id.city, prefs.place.ar)
             views.setTextViewText(
                 R.id.next, if (fasting && next == Prayer.MAGHRIB) "بقي على الإفطار" else "بقي على ${next.ar}",
             )
