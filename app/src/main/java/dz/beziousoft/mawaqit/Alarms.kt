@@ -9,8 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import java.time.Instant
@@ -18,7 +16,7 @@ import java.time.LocalDate
 
 /** يُجدول دائمًا الحدث القادم فقط، وعند إطلاقه يُجدول الذي بعده. عنوان فارغ = تحديث الويدجت بصمت. */
 object Alarms {
-    private class Event(val at: Long, val title: String, val text: String)
+    private class Event(val at: Long, val title: String, val text: String, val adhan: String? = null)
 
     fun canBeExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < 31 ||
@@ -30,6 +28,7 @@ object Alarms {
         val intent = Intent(context, AlarmReceiver::class.java)
         if (next != null) {
             intent.putExtra("title", next.title).putExtra("text", next.text).putExtra("at", next.at)
+                .putExtra("adhan", next.adhan)
         }
         val pi = PendingIntent.getBroadcast(
             context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -50,6 +49,7 @@ object Alarms {
             .putExtra("title", "التنبيه يعمل")
             .putExtra("text", "هذا تنبيه تجريبي من مواقيت الجزائر")
             .putExtra("at", at)
+            .putExtra("adhan", Prayer.DHUHR.name)
         val pi = PendingIntent.getBroadcast(
             context, 4, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -78,7 +78,7 @@ object Alarms {
                 p == Prayer.SUNRISE -> "شروق الشمس"
                 else -> "حان وقت صلاة ${p.ar}"
             }
-            list += Event(at(t[p]), title, "${hhmm(t[p])} بتوقيت $city")
+            list += Event(at(t[p]), title, "${hhmm(t[p])} بتوقيت $city", p.name.takeIf { p != Prayer.SUNRISE })
         }
         if (fasting && prefs.imsakAlert > 0) {
             list += Event(
@@ -90,17 +90,19 @@ object Alarms {
         return list
     }
 
+    fun canNotify(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     fun show(context: Context, title: String, text: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        if (!canNotify(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         val open = PendingIntent.getActivity(
             context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         nm.notify(
             1,
-            NotificationCompat.Builder(context, channel(context, nm))
+            NotificationCompat.Builder(context, channel(nm))
                 .setSmallIcon(R.drawable.ic_moon)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -112,20 +114,11 @@ object Alarms {
         )
     }
 
-    /** ضع ملفًا باسم adhan.mp3 في res/raw ليصبح صوت الأذان تلقائيًا. */
-    private fun channel(context: Context, nm: NotificationManager): String {
-        val sound = context.resources.getIdentifier("adhan", "raw", context.packageName)
-        val id = if (sound != 0) "prayer_adhan" else "prayer"
-        val channel = NotificationChannel(id, "أوقات الصلاة", NotificationManager.IMPORTANCE_HIGH)
+    private fun channel(nm: NotificationManager): String {
+        val channel = NotificationChannel("prayer", "أوقات الصلاة", NotificationManager.IMPORTANCE_HIGH)
         channel.enableVibration(true)
-        if (sound != 0) {
-            channel.setSound(
-                Uri.parse("android.resource://${context.packageName}/$sound"),
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build(),
-            )
-        }
         nm.createNotificationChannel(channel)
-        return id
+        return "prayer"
     }
 }
 
@@ -136,7 +129,12 @@ class AlarmReceiver : BroadcastReceiver() {
         // تنبيه تأخر أكثر من 20 دقيقة (الهاتف كان مغلقًا مثلًا) لا يُعرض
         val title = intent.getStringExtra("title").orEmpty()
         if (title.isNotEmpty() && now - at < 20 * 60_000L) {
-            Alarms.show(context, title, intent.getStringExtra("text").orEmpty())
+            val text = intent.getStringExtra("text").orEmpty()
+            val adhan = intent.getStringExtra("adhan")
+            // لا يُشغَّل الأذان إن تأخر المنبّه أكثر من 5 دقائق، ويُكتفى بالإشعار
+            val played = adhan != null && now - at < 5 * 60_000L &&
+                AdhanService.start(context, adhan == Prayer.FAJR.name, title, text)
+            if (!played) Alarms.show(context, title, text)
         }
         Alarms.scheduleNext(context, maxOf(at, now))
     }

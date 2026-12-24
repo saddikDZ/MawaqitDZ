@@ -6,7 +6,7 @@
 3. بعد انتهائها نزّل `MawaqitDZ-apk` من قسم Artifacts.
 
 ## صوت الأذان
-ضع ملفًا باسم `adhan.mp3` في `app/src/main/res/raw/`. بدونه يُستعمل صوت التنبيه العادي.
+يختار المستخدم ملفه من الإعدادات، ويُنسخ إلى داخل التطبيق. لا تضع تسجيلات في المستودع دون إذن أصحابها.
 
 ## نسخة Google Play
 أضف في Settings > Secrets and variables > Actions السرّين `KEYSTORE_BASE64` و`RELEASE_PASSWORD`.

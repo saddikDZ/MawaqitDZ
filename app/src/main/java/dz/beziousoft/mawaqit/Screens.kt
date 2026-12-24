@@ -390,10 +390,7 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
         }
     }
     val exact = remember(check) { Alarms.canBeExact(context) }
-    val canNotify = remember(check) {
-        Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    }
+    val canNotify = remember(check) { Alarms.canNotify(context) }
     val unrestricted = remember(check) {
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
     }
@@ -455,6 +452,14 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             }
         }
 
+        Section("صوت الأذان")
+        AdhanRow(prefs, fajr = false)
+        AdhanRow(prefs, fajr = true)
+        Text(
+            "اختر ملفًا صوتيًا من هاتفك. في الوضع الصامت أو الاهتزاز يصلك إشعار دون أذان. مستوى الصوت هو مستوى صوت المنبّه.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        )
+
         var testing by remember { mutableStateOf(false) }
         OutlinedButton(
             onClick = {
@@ -508,6 +513,50 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
     }
+    }
+}
+
+@Composable
+private fun AdhanRow(prefs: Prefs, fajr: Boolean) {
+    val context = LocalContext.current
+    var has by remember { mutableStateOf(Adhan.has(context, fajr)) }
+    var name by remember { mutableStateOf(prefs.adhanName(fajr)) }
+    var failed by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val imported = Adhan.import(context, uri, fajr)
+            failed = imported == null
+            if (imported != null) {
+                name = imported
+                prefs.setAdhanName(fajr, imported)
+                has = true
+            }
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(if (fajr) "أذان الفجر" else "أذان بقية الصلوات", color = scheme.onBackground, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            when {
+                failed -> "تعذّر استعمال هذا الملف. اختر ملفًا صوتيًا أصغر من 20 ميغابايت."
+                has -> name
+                fajr -> "لم يُحدَّد: يُستعمل أذان بقية الصلوات"
+                else -> "لم يُحدَّد: يُستعمل صوت الإشعار العادي"
+            },
+            color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+        )
+        Row {
+            TextButton(onClick = { pick.launch(arrayOf("audio/*")) }) { Text("اختيار ملف") }
+            if (has) {
+                TextButton(onClick = {
+                    AdhanService.start(context, fajr, "تجربة الأذان", name, preview = true)
+                }) { Text("استماع") }
+                TextButton(onClick = {
+                    Adhan.delete(context, fajr)
+                    has = false
+                }) { Text("إزالة") }
+            }
+        }
     }
 }
 
