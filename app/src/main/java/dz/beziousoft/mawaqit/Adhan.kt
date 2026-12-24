@@ -20,28 +20,30 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.File
 
-/** ملفا الأذان اللذان يختارهما المستخدم من هاتفه: أذان عام وأذان خاص بالفجر. */
+/** مكتبة الأذان: ملفات اختارها المستخدم من هاتفه ونُسخت إلى داخل التطبيق. */
 object Adhan {
     private const val MAX_BYTES = 20L * 1024 * 1024
 
-    private fun file(context: Context, fajr: Boolean) =
-        File(context.filesDir, if (fajr) "adhan_fajr" else "adhan")
+    private fun dir(context: Context) = File(context.filesDir, "adhans").apply { mkdirs() }
+    private fun file(context: Context, id: String) = File(dir(context), id)
 
-    fun has(context: Context, fajr: Boolean): Boolean = file(context, fajr).exists()
+    fun ids(context: Context): List<String> = dir(context).list().orEmpty().sorted()
 
-    fun delete(context: Context, fajr: Boolean) {
-        file(context, fajr).delete()
+    fun uri(context: Context, id: String): Uri? =
+        if (id.isEmpty()) null else file(context, id).takeIf { it.exists() }?.let { Uri.fromFile(it) }
+
+    /** المعرّف المستعمل فعلًا: أذان الفجر إن حُدد وإلا الأذان العام؛ فارغ = لا أذان. */
+    fun chosen(prefs: Prefs, fajr: Boolean): String =
+        if (fajr) prefs.adhanId(true).ifEmpty { prefs.adhanId(false) } else prefs.adhanId(false)
+
+    fun delete(context: Context, prefs: Prefs, id: String) {
+        file(context, id).delete()
+        for (fajr in listOf(true, false)) if (prefs.adhanId(fajr) == id) prefs.setAdhanId(fajr, "")
+        prefs.setAdhanName(id, null)
     }
 
-    /** أذان الفجر إن وُجد وإلا الأذان العام؛ null = لا يوجد ملف. */
-    fun source(context: Context, fajr: Boolean): Uri? = when {
-        fajr && has(context, true) -> Uri.fromFile(file(context, true))
-        has(context, false) -> Uri.fromFile(file(context, false))
-        else -> null
-    }
-
-    /** ينسخ الملف إلى داخل التطبيق. يعيد اسمه، أو null إن لم يكن ملفًا صوتيًا صالحًا. */
-    fun import(context: Context, uri: Uri, fajr: Boolean): String? {
+    /** ينسخ الملف إلى المكتبة. يعيد false إن لم يكن ملفًا صوتيًا صالحًا. */
+    fun import(context: Context, prefs: Prefs, uri: Uri): Boolean {
         val tmp = File(context.cacheDir, "adhan_import")
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -52,28 +54,43 @@ object Adhan {
                         val n = input.read(buffer)
                         if (n < 0) break
                         total += n
-                        if (total > MAX_BYTES) return null
+                        if (total > MAX_BYTES) return false
                         output.write(buffer, 0, n)
                     }
                 }
-            } ?: return null
-            if (!isAudio(tmp)) return null
-            tmp.copyTo(file(context, fajr), overwrite = true)
-            return displayName(context, uri)
+            } ?: return false
+            val (title, artist) = tags(tmp) ?: return false
+            var stamp = System.currentTimeMillis()
+            while (file(context, "$stamp").exists()) stamp++
+            val id = "$stamp"
+            tmp.copyTo(file(context, id))
+            val name = when {
+                artist.isNotEmpty() && "www." !in artist -> artist
+                title.isNotEmpty() -> title
+                else -> displayName(context, uri)
+            }
+            prefs.setAdhanName(id, name)
+            // أول ملف مناسب يُختار تلقائيًا
+            val fajr = "الفجر" in title
+            if (prefs.adhanId(fajr).isEmpty()) prefs.setAdhanId(fajr, id)
+            return true
         } catch (e: Exception) {
-            return null
+            return false
         } finally {
             tmp.delete()
         }
     }
 
-    private fun isAudio(f: File): Boolean {
+    /** العنوان والمؤذن من بيانات الملف؛ null = ليس ملفًا صوتيًا. */
+    private fun tags(f: File): Pair<String, String>? {
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(f.path)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null
+            if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == null) return null
+            fun tag(key: Int) = r.extractMetadata(key).orEmpty().trim()
+            tag(MediaMetadataRetriever.METADATA_KEY_TITLE) to tag(MediaMetadataRetriever.METADATA_KEY_ARTIST)
         } catch (e: RuntimeException) {
-            false
+            null
         } finally {
             r.release()
         }
@@ -105,7 +122,7 @@ class AdhanService : Service() {
             this, ID, notification(title, text, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
         release()
-        if (!play(intent.getBooleanExtra("fajr", false), title, text)) {
+        if (!play(intent.getStringExtra("id").orEmpty(), title, text)) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             Alarms.show(this, title, text)
             stopSelf()
@@ -113,8 +130,8 @@ class AdhanService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun play(fajr: Boolean, title: String, text: String): Boolean {
-        val source = Adhan.source(this, fajr) ?: return false
+    private fun play(id: String, title: String, text: String): Boolean {
+        val source = Adhan.uri(this, id) ?: return false
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -195,12 +212,12 @@ class AdhanService : Service() {
         private const val ID = 2
 
         /** يعيد false إن وجب الاكتفاء بالإشعار العادي (لا ملف، هاتف صامت، إذن ناقص). */
-        fun start(context: Context, fajr: Boolean, title: String, text: String, preview: Boolean = false): Boolean {
-            if (Adhan.source(context, fajr) == null || !Alarms.canNotify(context)) return false
+        fun start(context: Context, id: String, title: String, text: String, preview: Boolean = false): Boolean {
+            if (Adhan.uri(context, id) == null || !Alarms.canNotify(context)) return false
             val audio = context.getSystemService(AudioManager::class.java)
             if (!preview && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
             val intent = Intent(context, AdhanService::class.java)
-                .putExtra("fajr", fajr).putExtra("title", title).putExtra("text", text)
+                .putExtra("id", id).putExtra("title", title).putExtra("text", text)
             return try {
                 context.startForegroundService(intent)
                 true

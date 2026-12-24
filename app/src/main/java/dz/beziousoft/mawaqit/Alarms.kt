@@ -133,7 +133,7 @@ class AlarmReceiver : BroadcastReceiver() {
             val adhan = intent.getStringExtra("adhan")
             // لا يُشغَّل الأذان إن تأخر المنبّه أكثر من 5 دقائق، ويُكتفى بالإشعار
             val played = adhan != null && now - at < 5 * 60_000L &&
-                AdhanService.start(context, adhan == Prayer.FAJR.name, title, text)
+                AdhanService.start(context, Adhan.chosen(Prefs(context), adhan == Prayer.FAJR.name), title, text)
             if (!played) Alarms.show(context, title, text)
         }
         Alarms.scheduleNext(context, maxOf(at, now))

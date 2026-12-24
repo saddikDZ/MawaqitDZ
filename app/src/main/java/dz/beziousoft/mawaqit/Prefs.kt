@@ -32,9 +32,13 @@ class Prefs(context: Context) {
     fun offset(p: Prayer): Int = sp.getInt("offset_${p.name}", 0)
     fun setOffset(p: Prayer, v: Int) = sp.edit().putInt("offset_${p.name}", v.coerceIn(-15, 15)).apply()
 
-    /** اسم ملف الأذان المختار، للعرض فقط. */
-    fun adhanName(fajr: Boolean): String = sp.getString("adhan_$fajr", null).orEmpty()
-    fun setAdhanName(fajr: Boolean, name: String) = sp.edit().putString("adhan_$fajr", name).apply()
+    /** معرّف الأذان المختار للفجر أو لبقية الصلوات؛ فارغ = لا شيء. */
+    fun adhanId(fajr: Boolean): String = sp.getString(if (fajr) "adhan_fajr" else "adhan_main", null).orEmpty()
+    fun setAdhanId(fajr: Boolean, id: String) =
+        sp.edit().putString(if (fajr) "adhan_fajr" else "adhan_main", id).apply()
+
+    fun adhanName(id: String): String = sp.getString("adhan_name_$id", null) ?: "ملف صوتي"
+    fun setAdhanName(id: String, name: String?) = sp.edit().putString("adhan_name_$id", name).apply()
 
     val wilaya: Wilaya get() = WILAYAS.first { it.id == wilayaId }
     fun times(date: LocalDate): DayTimes =
