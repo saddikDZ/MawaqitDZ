@@ -96,10 +96,21 @@ object Hijri {
         "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة",
     )
 
+    private val MONTHS_LATIN = listOf(
+        "Mouharram", "Safar", "Rabi' I", "Rabi' II", "Joumada I", "Joumada II",
+        "Rajab", "Chaabane", "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja",
+    )
+    private val MONTHS_EN = listOf(
+        "Muharram", "Safar", "Rabi' I", "Rabi' II", "Jumada I", "Jumada II",
+        "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah",
+    )
+
+    private fun month(m: Int) = tr(MONTHS[m - 1], MONTHS_LATIN[m - 1], MONTHS_EN[m - 1])
+
     /** days: عدد أيام رمضان المعتمد (29 أو 30)، وقد يخالف الحساب بيوم بعد رؤية الهلال. */
     fun format(date: LocalDate, shift: Int, days: Int = 30): String {
         val r = nextRamadan(date, shift, days)
-        if (date in r) return "${date.toEpochDay() - r.start.toEpochDay() + 1} رمضان ${r.year}"
+        if (date in r) return "${date.toEpochDay() - r.start.toEpochDay() + 1} ${month(9)} ${r.year}"
         var h = HijrahDate.from(date.minusDays(shift.toLong()))
         val month = h.get(ChronoField.MONTH_OF_YEAR)
         if (month == 9 || month == 10) {
@@ -107,7 +118,7 @@ object Hijri {
             val computed = HijrahDate.of(h.get(ChronoField.YEAR), 9, 1).lengthOfMonth()
             h = HijrahDate.from(date.minusDays(shift.toLong() + days - computed))
         }
-        return "${h.get(ChronoField.DAY_OF_MONTH)} ${MONTHS[h.get(ChronoField.MONTH_OF_YEAR) - 1]} ${h.get(ChronoField.YEAR)}"
+        return "${h.get(ChronoField.DAY_OF_MONTH)} ${month(h.get(ChronoField.MONTH_OF_YEAR))} ${h.get(ChronoField.YEAR)}"
     }
 
     /** رمضان الجاري، أو القادم إن انتهى أو لم يبدأ. */
@@ -127,8 +138,24 @@ private val GREG_MONTHS = listOf(
 )
 private val WEEK_DAYS = listOf("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 
-fun LocalDate.dayName(): String = WEEK_DAYS[dayOfWeek.value - 1]
-fun LocalDate.shortAr(): String = "$dayOfMonth ${GREG_MONTHS[monthValue - 1]}"
-fun LocalDate.longAr(): String = "${dayName()} ${shortAr()} $year"
+private val GREG_FR = listOf(
+    "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)
+private val GREG_EN = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+private val DAYS_FR = listOf("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+private val DAYS_EN = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+fun LocalDate.dayName(): String = (dayOfWeek.value - 1).let { tr(WEEK_DAYS[it], DAYS_FR[it], DAYS_EN[it]) }
+fun LocalDate.shortText(): String =
+    "$dayOfMonth " + (monthValue - 1).let { tr(GREG_MONTHS[it], GREG_FR[it], GREG_EN[it]) }
+fun LocalDate.longText(): String = "${dayName()} ${shortText()} $year"
+
+/** للويدجت: يختصر اليوم والشهر باللاتينية لضيق المكان. */
+fun LocalDate.widgetText(): String =
+    if (Lang.rtl) "${dayName()} ${shortText()}"
+    else "${dayName().take(3)} $dayOfMonth ${shortText().substringAfter(' ').let { if (it.length > 4) it.take(3) else it }}"
 
 fun hhmm(m: Int): String = String.format(Locale.ROOT, "%02d:%02d", m.mod(1440) / 60, m.mod(1440) % 60)

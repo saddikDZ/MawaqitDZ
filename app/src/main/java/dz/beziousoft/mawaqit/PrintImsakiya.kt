@@ -1,8 +1,6 @@
 package dz.beziousoft.mawaqit
 
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -14,7 +12,6 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
-import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 
@@ -36,7 +33,11 @@ object PrintImsakiya {
                     p.color = (if (item.gray) 0xFF55667B else 0xFF000000).toInt()
                     p.textSize = item.size
                     p.typeface = if (item.bold) bold else medium
-                    p.textAlign = if (item.align == PrintLayout.Align.RIGHT) Paint.Align.RIGHT else Paint.Align.CENTER
+                    p.textAlign = when (item.align) {
+                        PrintLayout.Align.RIGHT -> Paint.Align.RIGHT
+                        PrintLayout.Align.LEFT -> Paint.Align.LEFT
+                        PrintLayout.Align.CENTER -> Paint.Align.CENTER
+                    }
                     page.canvas.drawText(item.s, item.x, item.y, p)
                 }
             }
@@ -50,21 +51,16 @@ object PrintImsakiya {
     }
 
     fun share(context: Context, prefs: Prefs, ramadan: Ramadan, institution: String) {
-        val uri = FileProvider.getUriForFile(
-            context, "${context.packageName}.files", create(context, prefs, ramadan, institution),
+        shareFile(
+            context, create(context, prefs, ramadan, institution), "application/pdf",
+            tr("مشاركة الإمساكية", "Partager le calendrier", "Share the timetable"),
         )
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("application/pdf")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri("", uri)
-        context.startActivity(Intent.createChooser(send, "مشاركة الإمساكية"))
     }
 
     fun print(context: Context, prefs: Prefs, ramadan: Ramadan, institution: String) {
         val file = create(context, prefs, ramadan, institution)
         val attributes = PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()
-        context.getSystemService(PrintManager::class.java).print("إمساكية رمضان", FileAdapter(file), attributes)
+        context.getSystemService(PrintManager::class.java).print(tr("إمساكية رمضان", "Calendrier du Ramadan", "Ramadan timetable"), FileAdapter(file), attributes)
     }
 
     private class FileAdapter(private val file: File) : PrintDocumentAdapter() {

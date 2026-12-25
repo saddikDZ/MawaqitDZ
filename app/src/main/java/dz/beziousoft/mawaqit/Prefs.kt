@@ -8,6 +8,31 @@ class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("mawaqit", Context.MODE_PRIVATE)
 
+    init {
+        Lang.current = lang
+    }
+
+    /** لغة الواجهة. العربية ما لم يختر المستخدم غيرها. */
+    var lang: String
+        get() = sp.getString("lang", null) ?: "ar"
+        set(v) {
+            sp.edit().putString("lang", v).apply()
+            Lang.current = v
+        }
+
+    /** خلفية الرأس والويدجت (انظر Backgrounds). */
+    var background: String
+        get() = sp.getString("background", null) ?: "mosque"
+        set(v) = sp.edit().putString("background", v).apply()
+
+    var eidName: String
+        get() = sp.getString("eidName", null).orEmpty()
+        set(v) = sp.edit().putString("eidName", v).apply()
+
+    var eidAlert: Boolean
+        get() = sp.getBoolean("eidAlert", true)
+        set(v) = sp.edit().putBoolean("eidAlert", v).apply()
+
     val wilayaId: Int get() = sp.getInt("wilaya", 16)
 
     /** رمز البلدية المختارة؛ 0 = مقر الولاية. */
@@ -36,7 +61,7 @@ class Prefs(context: Context) {
         }
 
     val placeLabel: String
-        get() = if (communeCode == 0) "ولاية ${wilaya.ar}" else "بلدية ${place.ar}، ولاية ${wilaya.ar}"
+        get() = if (communeCode == 0) tr("ولاية ${wilaya.label}", "Wilaya : ${wilaya.label}", "${wilaya.label} Province") else tr("بلدية ${place.label}، ولاية ${wilaya.label}", "${place.label}, wilaya : ${wilaya.label}", "${place.label}, ${wilaya.label} Province")
 
     var wilayaChosen: Boolean
         get() = sp.getBoolean("chosen", false)
@@ -122,7 +147,7 @@ class Prefs(context: Context) {
     fun setAdhanId(fajr: Boolean, id: String) =
         sp.edit().putString(if (fajr) "adhan_fajr" else "adhan_main", id).apply()
 
-    fun adhanName(id: String): String = sp.getString("adhan_name_$id", null) ?: "ملف صوتي"
+    fun adhanName(id: String): String = sp.getString("adhan_name_$id", null) ?: tr("ملف صوتي", "Fichier audio", "Audio file")
     fun setAdhanName(id: String, name: String?) = sp.edit().putString("adhan_name_$id", name).apply()
 
     val wilaya: Wilaya get() = WILAYAS.first { it.id == wilayaId }

@@ -77,4 +77,31 @@ class ExtrasTest {
         }
         assertTrue(list.filter { it.section == "E" }.none { "أَصْبَحْنَا وَأَصْبَحَ" in it.text })
     }
+
+    @Test fun eids() {
+        // المنتظر: الفطر 10 مارس 2027، والأضحى 16 ماي 2027
+        assertEquals(Eid(Eid.Kind.FITR, LocalDate.of(2027, 3, 10)), Eid.next(LocalDate.of(2026, 12, 25), 0, 30))
+        assertEquals(Eid(Eid.Kind.FITR, LocalDate.of(2027, 3, 10)), Eid.next(LocalDate.of(2027, 3, 12), 0, 30))
+        assertEquals(Eid.Kind.ADHA, Eid.next(LocalDate.of(2027, 3, 13), 0, 30).kind)
+        for (d in year) for (shift in -1..1) {
+            val e = Eid.next(d, shift, 30)
+            assertTrue("$d", e.date >= d.minusDays(2) && e.date < d.plusDays(300))
+        }
+    }
+
+    @Test fun languages() {
+        val d = LocalDate.of(2027, 2, 10)
+        try {
+            Lang.current = "fr"
+            assertEquals("mercredi 10 février 2027", d.longText())
+            assertEquals("mer 10 fév", d.widgetText())
+            assertEquals("3 Ramadan 1448", Hijri.format(d, 0))
+            assertEquals("Maghreb", Prayer.MAGHRIB.label)
+            Lang.current = "en"
+            assertEquals("Wed 10 Feb", d.widgetText())
+        } finally {
+            Lang.current = "ar"
+        }
+        assertEquals("الأربعاء 10 فيفري 2027", d.longText())
+    }
 }

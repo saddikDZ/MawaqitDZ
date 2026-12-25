@@ -38,7 +38,7 @@ fun TripScreen(prefs: Prefs, onClose: () -> Unit) {
     var toCode by rememberSaveable { mutableIntStateOf(0) }
     var picking by rememberSaveable { mutableIntStateOf(0) } // 1 = الانطلاق، 2 = الوصول
     if (picking != 0) {
-        WilayaScreen(prefs, title = if (picking == 1) "من أين تنطلق؟" else "إلى أين تسافر؟", onClose = { picking = 0 }) {
+        WilayaScreen(prefs, title = if (picking == 1) tr("من أين تنطلق؟", "D'où partez-vous ?", "Where are you leaving from?") else tr("إلى أين تسافر؟", "Où allez-vous ?", "Where are you going?"), onClose = { picking = 0 }) {
             if (picking == 1) fromCode = it.code else toCode = it.code
             picking = 0
         }
@@ -61,26 +61,26 @@ fun TripScreen(prefs: Prefs, onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().background(scheme.background)) {
-        TitleBar("إفطار المسافر")
+        TitleBar(tr("إفطار المسافر", "Iftar en voyage", "Traveller's iftar"))
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) { Text("من: ${label(from)}") }
+            OutlinedButton(onClick = { picking = 1 }, modifier = Modifier.fillMaxWidth()) { Text(tr("من: ${label(from)}", "De : ${label(from)}", "From: ${label(from)}")) }
             OutlinedButton(onClick = { picking = 2 }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (to == null) "إلى: اختر الوجهة" else "إلى: ${label(to)}")
+                Text(if (to == null) tr("إلى: اختر الوجهة", "À : choisir la destination", "To: choose a destination") else tr("إلى: ${label(to)}", "À : ${label(to)}", "To: ${label(to)}"))
             }
-            SettingRow("اليوم") {
-                Stepper(date.shortAr(), { day > 0 }, { day < lastDay }) { day += it }
+            SettingRow(tr("اليوم", "Jour", "Day")) {
+                Stepper(date.shortText(), { day > 0 }, { day < lastDay }) { day += it }
             }
-            SettingRow("ساعة الانطلاق") {
+            SettingRow(tr("ساعة الانطلاق", "Heure de départ", "Departure hour")) {
                 Stepper("${depart / 60}", { depart >= 60 }, { depart < 23 * 60 }) { depart += it * 60 }
             }
-            SettingRow("دقائق الانطلاق") {
+            SettingRow(tr("دقائق الانطلاق", "Minutes de départ", "Departure minutes")) {
                 Stepper("${depart % 60}", { depart % 60 > 0 }, { depart % 60 < 45 }) { depart += it * 15 }
             }
-            SettingRow("مدة الطريق") {
+            SettingRow(tr("مدة الطريق", "Durée du trajet", "Travel time")) {
                 Stepper(span(duration), { duration > 15 }, { duration < 36 * 60 }) { duration += it * 15 }
             }
 
@@ -94,35 +94,35 @@ fun TripScreen(prefs: Prefs, onClose: () -> Unit) {
                         .background(scheme.secondaryContainer).padding(18.dp),
                 ) {
                     val title = when (r.where) {
-                        Trip.Where.AT_START -> "تفطر قبل الانطلاق"
-                        Trip.Where.ON_ROAD -> "تفطر في الطريق"
-                        Trip.Where.AT_END -> "تصل قبل الإفطار"
+                        Trip.Where.AT_START -> tr("تفطر قبل الانطلاق", "Iftar avant le départ", "Iftar before you leave")
+                        Trip.Where.ON_ROAD -> tr("تفطر في الطريق", "Iftar en route", "Iftar on the road")
+                        Trip.Where.AT_END -> tr("تصل قبل الإفطار", "Vous arrivez avant l'iftar", "You arrive before iftar")
                     }
                     val detail = when (r.where) {
-                        Trip.Where.AT_START -> "في ${r.near.ar}"
-                        Trip.Where.ON_ROAD -> "قرب ${label(r.near)}، بعد ${span(r.elapsed)} من السير"
-                        Trip.Where.AT_END -> "تفطر في ${r.near.ar}"
+                        Trip.Where.AT_START -> tr("في ${r.near.label}", "À ${r.near.label}", "In ${r.near.label}")
+                        Trip.Where.ON_ROAD -> tr("قرب ${label(r.near)}، بعد ${span(r.elapsed)} من السير", "Près de ${label(r.near)}, après ${span(r.elapsed)} de route", "Near ${label(r.near)}, after ${span(r.elapsed)} of travel")
+                        Trip.Where.AT_END -> tr("تفطر في ${r.near.label}", "Iftar à ${r.near.label}", "Iftar in ${r.near.label}")
                     }
                     Text(title, color = scheme.onSecondaryContainer, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        (if (r.where == Trip.Where.ON_ROAD) "نحو " else "") + hhmm(r.minute),
+                        (if (r.where == Trip.Where.ON_ROAD) tr("نحو ", "Vers ", "About ") else "") + hhmm(r.minute),
                         color = scheme.onSecondaryContainer, style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(detail, color = scheme.onSecondaryContainer, style = MaterialTheme.typography.bodyLarge)
                     val a = remember(from, date) { seatIftar(from, date, offsets) }
                     val b = remember(to, date) { seatIftar(to, date, offsets) }
                     Text(
-                        "للمقارنة: ${from.ar} ${hhmm(a)}، ${to.ar} ${hhmm(b)}",
+                        tr("للمقارنة: ${from.label} ${hhmm(a)}، ${to.label} ${hhmm(b)}", "À titre de comparaison : ${from.label} ${hhmm(a)}, ${to.label} ${hhmm(b)}", "For comparison: ${from.label} ${hhmm(a)}, ${to.label} ${hhmm(b)}"),
                         Modifier.padding(top = 8.dp), color = scheme.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             Text(
-                "تقدير على خط مستقيم بين البلديتين وبسير منتظم، والمدة المقترحة تقريبية فعدّلها حسب طريقك. " +
-                    "المعتبر هو غروب الشمس في المكان الذي أنت فيه، فتأكد من مواقيت أقرب بلدية أو من أذانها. حضّر تمرًا وماءً، ولا تسرع لتدرك الإفطار.",
+                tr("تقدير على خط مستقيم بين البلديتين وبسير منتظم، والمدة المقترحة تقريبية فعدّلها حسب طريقك. ", "Estimation en ligne droite et à vitesse constante. La durée proposée est approximative : adaptez-la à votre trajet. ", "Estimate based on a straight line at constant speed. The suggested duration is approximate, so adjust it to your route. ") +
+                    tr("المعتبر هو غروب الشمس في المكان الذي أنت فيه، فتأكد من مواقيت أقرب بلدية أو من أذانها. حضّر تمرًا وماءً، ولا تسرع لتدرك الإفطار.", "Ce qui compte est le coucher du soleil là où vous êtes : vérifiez l'horaire ou l'adhan de la commune la plus proche. Prévoyez des dattes et de l'eau, et ne roulez pas plus vite pour l'iftar.", "What counts is sunset where you are, so check the times or the adhan of the nearest commune. Keep dates and water with you, and do not speed to make it for iftar."),
                 color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onClick = onClose) { Text("رجوع") }
+            TextButton(onClick = onClose) { Text(tr("رجوع", "Retour", "Back")) }
         }
     }
 }
@@ -130,9 +130,9 @@ fun TripScreen(prefs: Prefs, onClose: () -> Unit) {
 private fun seatIftar(c: Commune, date: LocalDate, offsets: List<Int>): Int =
     PrayerCalculator.compute(date, Wilaya(0, "", "", c.lat, c.lon), offsets).maghrib
 
-private fun span(m: Int): String = "${m / 60} سا ${m % 60} د"
+private fun span(m: Int): String = tr("${m / 60} سا ${m % 60} د", "${m / 60} h ${m % 60} min", "${m / 60} h ${m % 60} min")
 
 private fun label(c: Commune): String {
-    val w = WILAYAS.first { it.id == c.wilayaId }.ar
-    return if (c.isSeat) c.ar else "${c.ar} ($w)"
+    val w = WILAYAS.first { it.id == c.wilayaId }.label
+    return if (c.isSeat) c.label else "${c.label} ($w)"
 }

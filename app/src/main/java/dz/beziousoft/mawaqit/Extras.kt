@@ -2,6 +2,8 @@ package dz.beziousoft.mawaqit
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.chrono.HijrahDate
+import java.time.temporal.ChronoField
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -57,10 +59,31 @@ object Extras {
     }
 
     /** «10 دقائق» و«15 دقيقة». */
-    fun minutes(n: Int): String = if (n in 3..10) "$n دقائق" else "$n دقيقة"
+    fun minutes(n: Int): String = if (n in 3..10) tr("$n دقائق", "$n min", "$n min") else tr("$n دقيقة", "$n min", "$n min")
 
     /** الفرق بين اتجاهين، من -180 إلى 180. موجب = إلى اليمين. */
     fun turn(from: Double, to: Double): Double = (to - from + 540).mod(360.0) - 180
+}
+
+/** العيد القادم أو الجاري (حتى ثالث أيامه). التاريخ منتظر، ويثبت برؤية الهلال. */
+data class Eid(val kind: Kind, val date: LocalDate) {
+    enum class Kind { FITR, ADHA }
+
+    /** من ثلاثة أيام قبل العيد إلى ثالث أيامه. */
+    fun near(today: LocalDate): Boolean = today in date.minusDays(3)..date.plusDays(2)
+
+    companion object {
+        fun next(today: LocalDate, shift: Int, ramadanDays: Int): Eid {
+            val from = today.minusDays(2)
+            // رمضان الذي ينتهي بعد from بقليل أو قبله بيوم
+            val fitr = Hijri.nextRamadan(from.minusDays(1), shift, ramadanDays).end.plusDays(1)
+            // الأضحى يتبع إعلان السعودية، أي أم القرى دون إزاحة
+            var year = HijrahDate.from(from).get(ChronoField.YEAR)
+            var adha = LocalDate.from(HijrahDate.of(year, 12, 10))
+            if (adha < from) adha = LocalDate.from(HijrahDate.of(++year, 12, 10))
+            return if (fitr <= adha) Eid(Kind.FITR, fitr) else Eid(Kind.ADHA, adha)
+        }
+    }
 }
 
 /** ذكر واحد من res/raw/adhkar.txt: القسم|العدد|ملاحظة|المصدر|النص. */

@@ -23,49 +23,49 @@ import androidx.compose.ui.unit.dp
 /** إعدادات الإضافات: كل واحدة في مجموعة تُفتح بالضغط. الصامت وقت الصلاة ليس له زر إيقاف، بقرار صاحب التطبيق. */
 @Composable
 fun ExtraSettings(prefs: Prefs, changed: () -> Unit) {
-    Fold("اتجاه القبلة") { Show(prefs, "qibla", changed) }
-    Fold("تنبيه قبل الأذان") {
-        for (p in Extras.FIVE) Minutes(p.ar, prefs.soon(p), 0..30) {
+    Fold(tr("اتجاه القبلة", "Direction de la qibla", "Qibla direction")) { Show(prefs, "qibla", changed) }
+    Fold(tr("تنبيه قبل الأذان", "Alerte avant l'adhan", "Alert before adhan")) {
+        for (p in Extras.FIVE) Minutes(p.label, prefs.soon(p), 0..30) {
             prefs.setSoon(p, it)
             changed()
         }
     }
-    Fold("الأذكار والتسبيح") {
+    Fold(tr("الأذكار والتسبيح", "Adhkar et tasbih", "Adhkar and tasbih")) {
         Show(prefs, "adhkar", changed)
-        Minutes("تذكير الصباح بعد الفجر", prefs.dhikrAlert(true), 0..60) {
+        Minutes(tr("تذكير الصباح بعد الفجر", "Rappel du matin, après Fajr", "Morning reminder, after Fajr"), prefs.dhikrAlert(true), 0..60) {
             prefs.setDhikrAlert(true, it)
             changed()
         }
-        Minutes("تذكير المساء بعد العصر", prefs.dhikrAlert(false), 0..60) {
+        Minutes(tr("تذكير المساء بعد العصر", "Rappel du soir, après Asr", "Evening reminder, after Asr"), prefs.dhikrAlert(false), 0..60) {
             prefs.setDhikrAlert(false, it)
             changed()
         }
     }
-    Fold("وقت الإقامة") {
-        Show(prefs, "iqama", changed, "العدّ التنازلي للإقامة")
-        for (p in Extras.FIVE) Minutes(p.ar, prefs.iqama(p), 5..45) {
+    Fold(tr("وقت الإقامة", "Heure de l'iqama", "Iqama time")) {
+        Show(prefs, "iqama", changed, tr("العدّ التنازلي للإقامة", "Compte à rebours de l'iqama", "Iqama countdown"))
+        for (p in Extras.FIVE) Minutes(p.label, prefs.iqama(p), 5..45) {
             prefs.setIqama(p, it)
             changed()
         }
-        Note("الدقائق بين الأذان والإقامة في مسجدك. يبدأ الصامت مع الإقامة.")
+        Note(tr("الدقائق بين الأذان والإقامة في مسجدك. يبدأ الصامت مع الإقامة.", "Minutes entre l'adhan et l'iqama dans votre mosquée. Le mode silencieux commence avec l'iqama.", "Minutes between adhan and iqama at your mosque. Silent mode starts with the iqama."))
     }
-    Fold("الصامت وقت الصلاة") {
+    Fold(tr("الصامت وقت الصلاة", "Silencieux pendant la prière", "Silent during prayer")) {
         Note(
-            "يعمل دائمًا: يتحول الهاتف إلى الاهتزاز من الإقامة ربع ساعة، ويوم الجمعة ساعة من بعد الأذان بخمس دقائق، ثم يعود الرنين وحده. " +
-                "تبقى المكالمات تهتز، ويبقى المنبّه مسموعًا. إن انتظرت مكالمة مهمة، أعد الرنين بزر الصوت ولن يُسكته التطبيق حتى الصلاة التالية.",
+            tr("يعمل دائمًا: يتحول الهاتف إلى الاهتزاز من الإقامة ربع ساعة، ويوم الجمعة ساعة من بعد الأذان بخمس دقائق، ثم يعود الرنين وحده. ", "Toujours actif : le téléphone passe en vibreur pendant un quart d'heure dès l'iqama, et le vendredi pendant une heure, cinq minutes après l'adhan. La sonnerie revient ensuite d'elle-même. ", "Always on: the phone switches to vibrate for 15 minutes from the iqama, and on Fridays for one hour starting five minutes after the adhan. The ringer then comes back on its own. ") +
+                tr("تبقى المكالمات تهتز، ويبقى المنبّه مسموعًا. إن انتظرت مكالمة مهمة، أعد الرنين بزر الصوت ولن يُسكته التطبيق حتى الصلاة التالية.", "Les appels vibrent et le réveil reste audible. Si vous attendez un appel important, remettez la sonnerie avec le bouton de volume : l'application n'y touchera plus jusqu'à la prière suivante.", "Calls still vibrate and alarms still sound. If you are expecting an important call, turn the ringer back on with the volume button; the app will leave it alone until the next prayer."),
         )
     }
-    Fold("منبّه السحور") {
-        Minutes("قبل الإمساك", prefs.suhoor, 0..120) {
+    Fold(tr("منبّه السحور", "Réveil du s'hour", "Suhoor alarm")) {
+        Minutes(tr("قبل الإمساك", "Avant l'imsak", "Before imsak"), prefs.suhoor, 0..120) {
             prefs.suhoor = it
             changed()
         }
-        Note("في رمضان فقط. يرن بنغمة منبّه الهاتف ولو كان صامتًا، حتى توقفه أو تمر ثلاث دقائق.")
+        Note(tr("في رمضان فقط. يرن بنغمة منبّه الهاتف ولو كان صامتًا، حتى توقفه أو تمر ثلاث دقائق.", "Pendant le Ramadan seulement. Il sonne même si le téléphone est en silencieux, jusqu'à ce que vous l'arrêtiez ou pendant trois minutes.", "During Ramadan only. It rings even if the phone is silent, until you stop it or for three minutes."))
     }
-    Fold("الضحى والثلث الأخير") {
-        Show(prefs, "night", changed, "عرض الوقتين مع المواقيت")
+    Fold(tr("الضحى والثلث الأخير", "Doha et dernier tiers de la nuit", "Duha and last third of the night")) {
+        Show(prefs, "night", changed, tr("عرض الوقتين مع المواقيت", "Afficher ces heures", "Show these times"))
         var alert by remember { mutableStateOf(prefs.qiyamAlert) }
-        SettingRow("تنبيه عند الثلث الأخير") {
+        SettingRow(tr("تنبيه عند الثلث الأخير", "Alerte au dernier tiers", "Alert at the last third")) {
             Switch(checked = alert, onCheckedChange = {
                 alert = it
                 prefs.qiyamAlert = it
@@ -73,7 +73,18 @@ fun ExtraSettings(prefs: Prefs, changed: () -> Unit) {
             })
         }
     }
-    Fold("قضاء الصيام") { Show(prefs, "fasts", changed) }
+    Fold(tr("معايدة العيد", "Vœux de l'Aïd", "Eid greeting")) {
+        Show(prefs, "eid", changed)
+        var alert by remember { mutableStateOf(prefs.eidAlert) }
+        SettingRow(tr("تذكير ليلة العيد", "Rappel la veille de l'Aïd", "Reminder on the eve of Eid")) {
+            Switch(checked = alert, onCheckedChange = {
+                alert = it
+                prefs.eidAlert = it
+                changed()
+            })
+        }
+    }
+    Fold(tr("قضاء الصيام", "Jeûnes à rattraper", "Fasts to make up")) { Show(prefs, "fasts", changed) }
 }
 
 @Composable
@@ -86,7 +97,7 @@ private fun Fold(title: String, content: @Composable () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(title, Modifier.weight(1f), color = scheme.onBackground, style = MaterialTheme.typography.titleMedium)
-            Text(if (open) "إغلاق" else "ضبط", color = scheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text(if (open) tr("إغلاق", "Fermer", "Close") else tr("ضبط", "Régler", "Set up"), color = scheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         if (open) Column(Modifier.padding(start = 8.dp, bottom = 12.dp)) { content() }
         HorizontalDivider(color = scheme.outlineVariant)
@@ -94,7 +105,7 @@ private fun Fold(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Show(prefs: Prefs, key: String, changed: () -> Unit, label: String = "إظهارها في التطبيق") {
+private fun Show(prefs: Prefs, key: String, changed: () -> Unit, label: String = tr("إظهارها في التطبيق", "Afficher dans l'application", "Show in the app")) {
     var on by remember { mutableStateOf(prefs.shows(key)) }
     SettingRow(label) {
         Switch(checked = on, onCheckedChange = {
@@ -110,7 +121,7 @@ private fun Show(prefs: Prefs, key: String, changed: () -> Unit, label: String =
 private fun Minutes(label: String, value: Int, range: IntRange, save: (Int) -> Unit) {
     var v by remember { mutableIntStateOf(value) }
     SettingRow(label) {
-        Stepper(if (v == 0) "بلا" else "$v د", { v > range.first }, { v < range.last }) {
+        Stepper(if (v == 0) tr("بلا", "Non", "Off") else tr("$v د", "$v min", "$v min"), { v > range.first }, { v < range.last }) {
             v = (v + it * 5).coerceIn(range)
             save(v)
         }

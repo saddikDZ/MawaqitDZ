@@ -47,11 +47,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs(this) // يضبط اللغة قبل رسم أي شاشة
         page = savedInstanceState?.getString("page") ?: intent.getStringExtra("page").orEmpty()
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT))
         setContent {
             AppTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { App(page) { page = it } }
+                val direction = if (Lang.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                CompositionLocalProvider(LocalLayoutDirection provides direction) { App(page) { page = it } }
             }
         }
     }
@@ -152,10 +154,10 @@ fun App(page: String, open: (String) -> Unit) {
     }
 
     val tabs = listOf(
-        "المواقيت" to R.drawable.ic_clock,
-        "رمضان" to R.drawable.ic_moon,
-        "المزيد" to R.drawable.ic_grid,
-        "الإعدادات" to R.drawable.ic_tune,
+        tr("المواقيت", "Horaires", "Times") to R.drawable.ic_clock,
+        tr("رمضان", "Ramadan", "Ramadan") to R.drawable.ic_moon,
+        tr("المزيد", "Plus", "More") to R.drawable.ic_grid,
+        tr("الإعدادات", "Réglages", "Settings") to R.drawable.ic_tune,
     )
     Scaffold(
         bottomBar = {
@@ -173,7 +175,7 @@ fun App(page: String, open: (String) -> Unit) {
     ) { inner: PaddingValues ->
         Box(Modifier.fillMaxSize().padding(bottom = inner.calculateBottomPadding())) {
             when (tab) {
-                0 -> TodayScreen(prefs, version) { picking = true }
+                0 -> TodayScreen(prefs, version, open) { picking = true }
                 1 -> RamadanScreen(prefs, version, onTrip = { trip = true }) { picking = true }
                 2 -> MoreScreen(prefs, version, open)
                 else -> SettingsScreen(prefs, version, changed)

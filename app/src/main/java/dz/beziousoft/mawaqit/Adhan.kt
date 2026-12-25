@@ -33,13 +33,15 @@ object Adhan {
     const val DEFAULT_MAIN = "raw:khalaf_1"
     const val DEFAULT_FAJR = "raw:khalaf_fajr"
 
-    private class BuiltIn(val name: String, val res: Int)
+    private class BuiltIn(private val ar: String, private val latin: String, val res: Int) {
+        val name: String get() = if (Lang.rtl) ar else latin
+    }
 
     private val BUILT_IN = linkedMapOf(
-        DEFAULT_MAIN to BuiltIn("أحمد خلف 1", R.raw.khalaf_1),
-        "raw:khalaf_2" to BuiltIn("أحمد خلف 2", R.raw.khalaf_2),
-        "raw:azeez" to BuiltIn("عاقب عزيز", R.raw.azeez),
-        DEFAULT_FAJR to BuiltIn("أحمد خلف (أذان الفجر)", R.raw.khalaf_fajr),
+        DEFAULT_MAIN to BuiltIn("أحمد خلف 1", "Ahmed Khalaf 1", R.raw.khalaf_1),
+        "raw:khalaf_2" to BuiltIn("أحمد خلف 2", "Ahmed Khalaf 2", R.raw.khalaf_2),
+        "raw:azeez" to BuiltIn("عاقب عزيز", "Aaqib Azeez", R.raw.azeez),
+        DEFAULT_FAJR to BuiltIn("أحمد خلف (أذان الفجر)", "Ahmed Khalaf (Fajr)", R.raw.khalaf_fajr),
     )
 
     fun isBuiltIn(id: String): Boolean = id in BUILT_IN
@@ -124,7 +126,7 @@ object Adhan {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0)?.let { return it }
         }
-        return "ملف صوتي"
+        return tr("ملف صوتي", "Fichier audio", "Audio file")
     }
 }
 
@@ -212,7 +214,7 @@ class AdhanService : Service() {
     }
 
     private fun notification(title: String, text: String, playing: Boolean): android.app.Notification {
-        val channel = NotificationChannel("adhan", "الأذان", NotificationManager.IMPORTANCE_HIGH)
+        val channel = NotificationChannel("adhan", tr("الأذان", "Adhan", "Adhan"), NotificationManager.IMPORTANCE_HIGH)
         channel.setSound(null, null)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val stop = PendingIntent.getService(
@@ -233,7 +235,7 @@ class AdhanService : Service() {
         if (playing) {
             b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setDeleteIntent(stop)
-                .addAction(R.drawable.ic_moon, if (alarm) "إيقاف المنبّه" else "إيقاف الأذان", stop)
+                .addAction(R.drawable.ic_moon, if (alarm) tr("إيقاف المنبّه", "Arrêter le réveil", "Stop alarm") else tr("إيقاف الأذان", "Arrêter l'adhan", "Stop adhan"), stop)
         }
         return b.build()
     }

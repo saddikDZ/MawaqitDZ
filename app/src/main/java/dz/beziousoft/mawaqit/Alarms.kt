@@ -54,7 +54,7 @@ object Alarms {
             .sortedWith(compareBy({ it.at }, { it.kind }))
             .forEach { e ->
                 when (e.kind) {
-                    Kind.SILENCE -> Silence.begin(context, prefs, e.deadline, e.prayer!!.ar)
+                    Kind.SILENCE -> Silence.begin(context, prefs, e.deadline, e.prayer!!.label)
                     Kind.NOTICE -> show(context, e.title, e.text, e.page)
                     Kind.SUHOOR ->
                         if (!AdhanService.start(context, Adhan.ALARM, e.title, e.text, force = true)) show(context, e.title, e.text)
@@ -96,7 +96,7 @@ object Alarms {
 
     private fun events(prefs: Prefs, date: LocalDate): List<Event> {
         val t = prefs.times(date)
-        val city = prefs.place.ar
+        val city = prefs.place.label
         val fasting = date in prefs.ramadan(date)
         fun at(m: Int) = date.atStartOfDay(ALGIERS).toInstant().toEpochMilli() + m * 60_000L
         val list = mutableListOf<Event>()
@@ -104,33 +104,33 @@ object Alarms {
             if (p == Prayer.SUNRISE && !prefs.notify(p)) continue
             val title = when {
                 !prefs.notify(p) -> ""
-                p == Prayer.MAGHRIB && fasting -> "حان وقت الإفطار"
-                p == Prayer.SUNRISE -> "شروق الشمس"
-                else -> "حان وقت صلاة ${p.ar}"
+                p == Prayer.MAGHRIB && fasting -> tr("حان وقت الإفطار", "C'est l'heure de l'iftar", "It is time for iftar")
+                p == Prayer.SUNRISE -> tr("شروق الشمس", "Lever du soleil", "Sunrise")
+                else -> tr("حان وقت صلاة ${p.label}", "C'est l'heure de la prière : ${p.label}", "It is time for ${p.label}")
             }
-            list += Event(at(t[p]), Kind.PRAYER, title, "${hhmm(t[p])} بتوقيت $city", p)
+            list += Event(at(t[p]), Kind.PRAYER, title, tr("${hhmm(t[p])} بتوقيت $city", "${hhmm(t[p])} à $city", "${hhmm(t[p])} in $city"), p)
         }
         for (p in Extras.FIVE) {
             val (start, end) = Extras.silence(t, p, prefs.iqama(p))
             if (end > start) list += Event(at(start), Kind.SILENCE, "", "", p, deadline = at(end))
             val soon = prefs.soon(p)
             if (soon > 0) {
-                val name = if (p == Prayer.MAGHRIB && fasting) "الإفطار" else "أذان ${p.ar}"
+                val name = if (p == Prayer.MAGHRIB && fasting) tr("الإفطار", "Iftar", "Iftar") else tr("أذان ${p.label}", "${p.label}", "${p.label}")
                 list += Event(
-                    at(t[p] - soon), Kind.NOTICE, "بقي ${Extras.minutes(soon)} على $name", "${hhmm(t[p])} بتوقيت $city", deadline = at(t[p]),
+                    at(t[p] - soon), Kind.NOTICE, tr("بقي ${Extras.minutes(soon)} على $name", "$name dans ${Extras.minutes(soon)}", "$name in ${Extras.minutes(soon)}"), tr("${hhmm(t[p])} بتوقيت $city", "${hhmm(t[p])} à $city", "${hhmm(t[p])} in $city"), deadline = at(t[p]),
                 )
             }
         }
         if (fasting && prefs.imsakAlert > 0) {
             list += Event(
                 at(t.imsak - prefs.imsakAlert), Kind.NOTICE,
-                "بقي ${Extras.minutes(prefs.imsakAlert)} على الإمساك",
-                "الإمساك ${hhmm(t.imsak)} بتوقيت $city", deadline = at(t.imsak),
+                tr("بقي ${Extras.minutes(prefs.imsakAlert)} على الإمساك", "Imsak dans ${Extras.minutes(prefs.imsakAlert)}", "Imsak in ${Extras.minutes(prefs.imsakAlert)}"),
+                tr("الإمساك ${hhmm(t.imsak)} بتوقيت $city", "Imsak ${hhmm(t.imsak)} à $city", "Imsak ${hhmm(t.imsak)} in $city"), deadline = at(t.imsak),
             )
         }
         if (fasting && prefs.suhoor > 0) {
             list += Event(
-                at(t.imsak - prefs.suhoor), Kind.SUHOOR, "وقت السحور", "الإمساك ${hhmm(t.imsak)} بتوقيت $city",
+                at(t.imsak - prefs.suhoor), Kind.SUHOOR, tr("وقت السحور", "L'heure du s'hour", "Time for suhoor"), tr("الإمساك ${hhmm(t.imsak)} بتوقيت $city", "Imsak ${hhmm(t.imsak)} à $city", "Imsak ${hhmm(t.imsak)} in $city"),
                 deadline = at(t.imsak),
             )
         }
@@ -138,16 +138,30 @@ object Alarms {
             val morning = prefs.dhikrAlert(true)
             val evening = prefs.dhikrAlert(false)
             if (morning > 0) {
-                list += Event(at(t[Prayer.FAJR] + morning), Kind.NOTICE, "أذكار الصباح", "اضغط لفتحها", page = "M")
+                list += Event(at(t[Prayer.FAJR] + morning), Kind.NOTICE, tr("أذكار الصباح", "Adhkar du matin", "Morning adhkar"), tr("اضغط لفتحها", "Appuyez pour les ouvrir", "Tap to open"), page = "M")
             }
             if (evening > 0) {
-                list += Event(at(t[Prayer.ASR] + evening), Kind.NOTICE, "أذكار المساء", "اضغط لفتحها", page = "E")
+                list += Event(at(t[Prayer.ASR] + evening), Kind.NOTICE, tr("أذكار المساء", "Adhkar du soir", "Evening adhkar"), tr("اضغط لفتحها", "Appuyez pour les ouvrir", "Tap to open"), page = "E")
+            }
+        }
+        if (prefs.shows("eid") && prefs.eidAlert) {
+            val eid = Eid.next(date, prefs.hijriShift, prefs.ramadanDays)
+            if (date == eid.date.minusDays(1)) {
+                list += Event(
+                    at(t[Prayer.ISHA] + 30), Kind.NOTICE,
+                    if (eid.kind == Eid.Kind.FITR) {
+                        tr("العيد غدًا إن ثبت الهلال", "L'Aïd est demain, si le croissant est confirmé", "Eid is tomorrow, if the crescent is confirmed")
+                    } else {
+                        tr("غدًا عيد الأضحى إن شاء الله", "Demain, c'est l'Aïd el-Adha", "Tomorrow is Eid al-Adha")
+                    },
+                    tr("اضغط لتحضير معايدتك باسمك", "Appuyez pour préparer vos vœux", "Tap to prepare your greeting"), page = "G",
+                )
             }
         }
         if (prefs.qiyamAlert) {
             val next = prefs.times(date.plusDays(1))
             list += Event(
-                at(Extras.lastThird(t, next)), Kind.NOTICE, "بدأ الثلث الأخير من الليل", "الفجر ${hhmm(next[Prayer.FAJR])} بتوقيت $city",
+                at(Extras.lastThird(t, next)), Kind.NOTICE, tr("بدأ الثلث الأخير من الليل", "Le dernier tiers de la nuit commence", "The last third of the night has begun"), tr("الفجر ${hhmm(next[Prayer.FAJR])} بتوقيت $city", "Fajr ${hhmm(next[Prayer.FAJR])} à $city", "Fajr ${hhmm(next[Prayer.FAJR])} in $city"),
             )
         }
         return list
@@ -181,7 +195,7 @@ object Alarms {
     }
 
     private fun channel(nm: NotificationManager): String {
-        val channel = NotificationChannel("prayer", "أوقات الصلاة", NotificationManager.IMPORTANCE_HIGH)
+        val channel = NotificationChannel("prayer", tr("أوقات الصلاة", "Heures de prière", "Prayer times"), NotificationManager.IMPORTANCE_HIGH)
         channel.enableVibration(true)
         nm.createNotificationChannel(channel)
         return "prayer"
@@ -194,7 +208,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val now = maxOf(at, System.currentTimeMillis())
         if (intent.getBooleanExtra("test", false)) {
             Alarms.announce(
-                context, Prefs(context), at, now, "التنبيه يعمل", "هذا تنبيه تجريبي من مواقيت الجزائر", Prayer.DHUHR,
+                context, Prefs(context), at, now, tr("التنبيه يعمل", "L'alerte fonctionne", "The alert works"), tr("هذا تنبيه تجريبي من مواقيت الجزائر", "Ceci est une alerte d'essai de Mawaqit Algérie", "This is a test alert from Mawaqit Algeria"), Prayer.DHUHR,
             )
         } else {
             Alarms.fire(context, at, now)

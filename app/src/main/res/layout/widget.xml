@@ -25,12 +25,13 @@
             android:orientation="horizontal">
             <TextView
                 android:id="@+id/city"
+                android:ellipsize="end"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/white"
-                android:textSize="15sp"
+                android:textSize="15dp"
             android:layout_weight="1"
             android:textStyle="bold" />
             <TextView
@@ -40,7 +41,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/white"
-                android:textSize="12sp" />
+                android:textSize="12dp" />
         </LinearLayout>
         <LinearLayout
             android:layout_width="match_parent"
@@ -55,7 +56,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/white"
-                android:textSize="17sp"
+                android:textSize="17dp"
             android:layout_weight="1" />
             <Chronometer
                 android:id="@+id/left"
@@ -64,7 +65,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/gold"
-                android:textSize="28sp"
+                android:textSize="28dp"
             android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout
@@ -84,7 +85,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="12sp"
+                    android:textSize="12dp"
             android:paddingBottom="3dp" />
                 <TextView
                     android:id="@+id/t0"
@@ -93,7 +94,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="16dp"
             android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout
@@ -109,7 +110,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="12sp"
+                    android:textSize="12dp"
             android:paddingBottom="3dp" />
                 <TextView
                     android:id="@+id/t1"
@@ -118,7 +119,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="16dp"
             android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout
@@ -134,7 +135,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="12sp"
+                    android:textSize="12dp"
             android:paddingBottom="3dp" />
                 <TextView
                     android:id="@+id/t2"
@@ -143,7 +144,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="16dp"
             android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout
@@ -159,7 +160,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="12sp"
+                    android:textSize="12dp"
             android:paddingBottom="3dp" />
                 <TextView
                     android:id="@+id/t3"
@@ -168,7 +169,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="16dp"
             android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout
@@ -184,7 +185,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="12sp"
+                    android:textSize="12dp"
             android:paddingBottom="3dp" />
                 <TextView
                     android:id="@+id/t4"
@@ -193,7 +194,7 @@
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="@color/white"
-                    android:textSize="16sp"
+                    android:textSize="16dp"
             android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

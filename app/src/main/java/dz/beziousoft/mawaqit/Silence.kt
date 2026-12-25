@@ -23,11 +23,11 @@ object Silence {
         if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
             // أندرويد 17 فما فوق يمنع تغيير الرنين والتطبيق مغلق
             prefs.silentUntil = 0
-            notify(context, "وقت صلاة $prayer", "ضع هاتفك على الصامت", until)
+            notify(context, tr("وقت صلاة $prayer", "Prière en cours : $prayer", "Prayer time: $prayer"), tr("ضع هاتفك على الصامت", "Mettez votre téléphone en silencieux", "Please silence your phone"), until)
             return
         }
         val z = Instant.ofEpochMilli(until).atZone(ALGIERS)
-        notify(context, "الهاتف على الاهتزاز وقت صلاة $prayer", "يعود الرنين وحده ${hhmm(z.hour * 60 + z.minute)}", until)
+        notify(context, tr("الهاتف على الاهتزاز وقت صلاة $prayer", "Vibreur pendant la prière ($prayer)", "On vibrate during $prayer"), tr("يعود الرنين وحده ${hhmm(z.hour * 60 + z.minute)}", "La sonnerie revient seule à ${hhmm(z.hour * 60 + z.minute)}", "The ringer returns on its own at ${hhmm(z.hour * 60 + z.minute)}"), until)
     }
 
     /** يعيد الرنين إن انتهى الوقت، ولو أُعيد تشغيل الهاتف في أثنائه أو تغيّرت ساعته. */
@@ -39,7 +39,7 @@ object Silence {
         if (audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE) {
             set(audio, AudioManager.RINGER_MODE_NORMAL)
             if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
-                Alarms.show(context, "أعد رنين الهاتف", "انتهى وقت الصلاة ولم يسمح الهاتف بإعادة الرنين")
+                Alarms.show(context, tr("أعد رنين الهاتف", "Remettez la sonnerie", "Turn the ringer back on"), tr("انتهى وقت الصلاة ولم يسمح الهاتف بإعادة الرنين", "La prière est finie, mais le téléphone n'a pas laissé rétablir la sonnerie", "Prayer time is over, but the phone did not allow the ringer to be restored"))
             }
         }
         context.getSystemService(NotificationManager::class.java).cancel(ID)
@@ -57,7 +57,7 @@ object Silence {
         if (!Alarms.canNotify(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel("silence", "الصامت وقت الصلاة", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel("silence", tr("الصامت وقت الصلاة", "Silencieux pendant la prière", "Silent during prayer"), NotificationManager.IMPORTANCE_LOW),
         )
         nm.notify(
             ID,

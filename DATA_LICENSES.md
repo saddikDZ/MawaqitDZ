@@ -11,3 +11,8 @@
 ## الأذكار
 
 `app/src/main/res/raw/adhkar.txt`: نصوص مختارة من «حصن المسلم»، مأخوذة من قاعدة بيانات [react-native-prayer-times](https://www.npmjs.com/package/@shkomaghdid/react-native-prayer-times) (رخصة MIT). صيغة المساء من الذكرين «أصبحنا وأصبح الملك لله» و«اللهم بك أصبحنا» وذكر «أعوذ بكلمات الله التامات» أُضيفت بعد مقارنتها بمجموعتين أخريين. قورنت الآيات بنص المصحف.
+
+## الخط والخلفيات
+
+- `res/font/ruqaa_bold.ttf`: خط [Aref Ruqaa](https://github.com/alif-type/aref-ruqaa) (الجزء العربي)، برخصة SIL Open Font License 1.1.
+- `res/drawable-nodpi/bg_*.jpg`: رسوم أصلية لـBeziouSoft.
