@@ -70,7 +70,7 @@ object PrayerCalculator {
     }
 
     /** ميل الشمس (بالدرجات) ومعادلة الزمن (بالساعات). */
-    private fun sun(d: Double): Pair<Double, Double> {
+    internal fun sun(d: Double): Pair<Double, Double> {
         val g = rad(357.529 + 0.98560028 * d)
         val q = 280.459 + 0.98564736 * d
         val l = rad(q + 1.915 * sin(g) + 0.020 * sin(2 * g))

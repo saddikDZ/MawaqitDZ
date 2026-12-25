@@ -14,9 +14,15 @@ import androidx.core.app.NotificationCompat
 import java.time.Instant
 import java.time.LocalDate
 
-/** يُجدول دائمًا الحدث القادم فقط، وعند إطلاقه يُجدول الذي بعده. عنوان فارغ = تحديث الويدجت بصمت. */
+/** يُجدول دائمًا أقرب لحظة فيها حدث، وعند إطلاقها ينفّذ أحداثها كلها ويُجدول التي بعدها. */
 object Alarms {
-    private class Event(val at: Long, val title: String, val text: String, val adhan: String? = null)
+    private enum class Kind { PRAYER, SILENCE, NOTICE, SUHOOR }
+
+    /** عنوان فارغ = تحديث الويدجت بصمت. deadline: بعده لا فائدة من التنبيه. */
+    private class Event(
+        val at: Long, val kind: Kind, val title: String, val text: String,
+        val prayer: Prayer? = null, val deadline: Long = at + 20 * 60_000L, val page: String = "",
+    )
 
     fun canBeExact(context: Context): Boolean =
         Build.VERSION.SDK_INT < 31 ||
@@ -24,21 +30,46 @@ object Alarms {
 
     fun scheduleNext(context: Context, after: Long = System.currentTimeMillis()) {
         val am = context.getSystemService(AlarmManager::class.java)
-        val next = nextEvent(Prefs(context), after)
-        val intent = Intent(context, AlarmReceiver::class.java)
-        if (next != null) {
-            intent.putExtra("title", next.title).putExtra("text", next.text).putExtra("at", next.at)
-                .putExtra("adhan", next.adhan)
-        }
+        val prefs = Prefs(context)
+        Silence.check(context, prefs, System.currentTimeMillis())
+        val next = (eventsAround(prefs, after, after).map { it.at } + prefs.silentUntil).filter { it > after }.minOrNull()
         val pi = PendingIntent.getBroadcast(
-            context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            context, 1, Intent(context, AlarmReceiver::class.java).putExtra("at", next ?: 0L),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         when {
             next == null -> am.cancel(pi)
-            canBeExact(context) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
-            else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
+            canBeExact(context) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+            else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
         }
         PrayerWidget.updateAll(context, after)
+    }
+
+    /** ينفّذ كل حدث حان بين اللحظة المجدولة والآن، ولم يفت أوانه. */
+    fun fire(context: Context, at: Long, now: Long) {
+        val prefs = Prefs(context)
+        Silence.check(context, prefs, now)
+        eventsAround(prefs, at, now)
+            .filter { it.at in at..now && now < it.deadline }
+            .sortedWith(compareBy({ it.at }, { it.kind }))
+            .forEach { e ->
+                when (e.kind) {
+                    Kind.SILENCE -> Silence.begin(context, prefs, e.deadline, e.prayer!!.ar)
+                    Kind.NOTICE -> show(context, e.title, e.text, e.page)
+                    Kind.SUHOOR ->
+                        if (!AdhanService.start(context, Adhan.ALARM, e.title, e.text, force = true)) show(context, e.title, e.text)
+                    Kind.PRAYER -> if (e.title.isNotEmpty()) announce(context, prefs, e.at, now, e.title, e.text, e.prayer)
+                }
+            }
+    }
+
+    /** لا يُشغَّل الأذان إن تأخر المنبّه أكثر من 5 دقائق، ويُكتفى بالإشعار. */
+    fun announce(context: Context, prefs: Prefs, at: Long, now: Long, title: String, text: String, prayer: Prayer?) {
+        // تنبيه «بقي 10 دقائق» لم يعد صحيحًا
+        context.getSystemService(NotificationManager::class.java).cancel(1)
+        val played = prayer != null && prayer != Prayer.SUNRISE && now - at < 5 * 60_000L &&
+            AdhanService.start(context, Adhan.chosen(prefs, prayer == Prayer.FAJR), title, text)
+        if (!played) show(context, title, text)
     }
 
     /** تنبيه تجريبي بعد دقيقة، يمر بالمسار نفسه الذي تمر به تنبيهات الصلاة. */
@@ -46,10 +77,8 @@ object Alarms {
         val am = context.getSystemService(AlarmManager::class.java)
         val at = System.currentTimeMillis() + 60_000L
         val intent = Intent(context, AlarmReceiver::class.java)
-            .putExtra("title", "التنبيه يعمل")
-            .putExtra("text", "هذا تنبيه تجريبي من مواقيت الجزائر")
             .putExtra("at", at)
-            .putExtra("adhan", Prayer.DHUHR.name)
+            .putExtra("test", true)
         val pi = PendingIntent.getBroadcast(
             context, 4, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -57,11 +86,12 @@ object Alarms {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
-    private fun nextEvent(prefs: Prefs, after: Long): Event? {
-        val today = Instant.ofEpochMilli(after).atZone(ALGIERS).toLocalDate()
-        return (0L..2L).flatMap { events(prefs, today.plusDays(it)) }
-            .filter { it.at > after }
-            .minByOrNull { it.at }
+    /** أحداث الأيام المحيطة بالمدة. اليوم السابق مشمول لأن ثلث الليل الأخير قد يقع بعد منتصف الليل. */
+    private fun eventsAround(prefs: Prefs, from: Long, to: Long): List<Event> {
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ALGIERS).toLocalDate()
+        val first = day(from).minusDays(1)
+        val days = (day(to).toEpochDay() - first.toEpochDay()).coerceIn(1, 4)
+        return (0L..days + 2).flatMap { events(prefs, first.plusDays(it)) }
     }
 
     private fun events(prefs: Prefs, date: LocalDate): List<Event> {
@@ -78,13 +108,46 @@ object Alarms {
                 p == Prayer.SUNRISE -> "شروق الشمس"
                 else -> "حان وقت صلاة ${p.ar}"
             }
-            list += Event(at(t[p]), title, "${hhmm(t[p])} بتوقيت $city", p.name.takeIf { p != Prayer.SUNRISE })
+            list += Event(at(t[p]), Kind.PRAYER, title, "${hhmm(t[p])} بتوقيت $city", p)
+        }
+        for (p in Extras.FIVE) {
+            val (start, end) = Extras.silence(t, p, prefs.iqama(p))
+            if (end > start) list += Event(at(start), Kind.SILENCE, "", "", p, deadline = at(end))
+            val soon = prefs.soon(p)
+            if (soon > 0) {
+                val name = if (p == Prayer.MAGHRIB && fasting) "الإفطار" else "أذان ${p.ar}"
+                list += Event(
+                    at(t[p] - soon), Kind.NOTICE, "بقي ${Extras.minutes(soon)} على $name", "${hhmm(t[p])} بتوقيت $city", deadline = at(t[p]),
+                )
+            }
         }
         if (fasting && prefs.imsakAlert > 0) {
             list += Event(
-                at(t.imsak - prefs.imsakAlert),
-                "بقي ${prefs.imsakAlert} دقيقة على الإمساك",
-                "الإمساك ${hhmm(t.imsak)} بتوقيت $city",
+                at(t.imsak - prefs.imsakAlert), Kind.NOTICE,
+                "بقي ${Extras.minutes(prefs.imsakAlert)} على الإمساك",
+                "الإمساك ${hhmm(t.imsak)} بتوقيت $city", deadline = at(t.imsak),
+            )
+        }
+        if (fasting && prefs.suhoor > 0) {
+            list += Event(
+                at(t.imsak - prefs.suhoor), Kind.SUHOOR, "وقت السحور", "الإمساك ${hhmm(t.imsak)} بتوقيت $city",
+                deadline = at(t.imsak),
+            )
+        }
+        if (prefs.shows("adhkar")) {
+            val morning = prefs.dhikrAlert(true)
+            val evening = prefs.dhikrAlert(false)
+            if (morning > 0) {
+                list += Event(at(t[Prayer.FAJR] + morning), Kind.NOTICE, "أذكار الصباح", "اضغط لفتحها", page = "M")
+            }
+            if (evening > 0) {
+                list += Event(at(t[Prayer.ASR] + evening), Kind.NOTICE, "أذكار المساء", "اضغط لفتحها", page = "E")
+            }
+        }
+        if (prefs.qiyamAlert) {
+            val next = prefs.times(date.plusDays(1))
+            list += Event(
+                at(Extras.lastThird(t, next)), Kind.NOTICE, "بدأ الثلث الأخير من الليل", "الفجر ${hhmm(next[Prayer.FAJR])} بتوقيت $city",
             )
         }
         return list
@@ -94,14 +157,17 @@ object Alarms {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun show(context: Context, title: String, text: String) {
+    /** page: شاشة تُفتح عند الضغط على الإشعار (M أو E للأذكار)؛ فارغ = الشاشة الرئيسية. */
+    fun show(context: Context, title: String, text: String, page: String = "") {
         if (!canNotify(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         val open = PendingIntent.getActivity(
-            context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            context, if (page.isEmpty()) 2 else 20 + page[0].code,
+            Intent(context, MainActivity::class.java).putExtra("page", page),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         nm.notify(
-            1,
+            if (page.isEmpty()) 1 else 3,
             NotificationCompat.Builder(context, channel(nm))
                 .setSmallIcon(R.drawable.ic_moon)
                 .setContentTitle(title)
@@ -125,18 +191,15 @@ object Alarms {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val at = intent.getLongExtra("at", 0L)
-        val now = System.currentTimeMillis()
-        // تنبيه تأخر أكثر من 20 دقيقة (الهاتف كان مغلقًا مثلًا) لا يُعرض
-        val title = intent.getStringExtra("title").orEmpty()
-        if (title.isNotEmpty() && now - at < 20 * 60_000L) {
-            val text = intent.getStringExtra("text").orEmpty()
-            val adhan = intent.getStringExtra("adhan")
-            // لا يُشغَّل الأذان إن تأخر المنبّه أكثر من 5 دقائق، ويُكتفى بالإشعار
-            val played = adhan != null && now - at < 5 * 60_000L &&
-                AdhanService.start(context, Adhan.chosen(Prefs(context), adhan == Prayer.FAJR.name), title, text)
-            if (!played) Alarms.show(context, title, text)
+        val now = maxOf(at, System.currentTimeMillis())
+        if (intent.getBooleanExtra("test", false)) {
+            Alarms.announce(
+                context, Prefs(context), at, now, "التنبيه يعمل", "هذا تنبيه تجريبي من مواقيت الجزائر", Prayer.DHUHR,
+            )
+        } else {
+            Alarms.fire(context, at, now)
         }
-        Alarms.scheduleNext(context, maxOf(at, now))
+        Alarms.scheduleNext(context, now)
     }
 }
 

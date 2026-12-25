@@ -66,6 +66,55 @@ class Prefs(context: Context) {
     fun offset(p: Prayer): Int = sp.getInt("offset_${p.name}", 0)
     fun setOffset(p: Prayer, v: Int) = sp.edit().putInt("offset_${p.name}", v.coerceIn(-15, 15)).apply()
 
+    // ---- الإضافات
+
+    /** هل تظهر الإضافة في التطبيق: qibla، adhkar، iqama، night، fasts. */
+    fun shows(key: String): Boolean = sp.getBoolean("show_$key", true)
+    fun setShows(key: String, on: Boolean) = sp.edit().putBoolean("show_$key", on).apply()
+
+    /** دقائق التنبيه قبل الأذان؛ 0 = بلا تنبيه. */
+    fun soon(p: Prayer): Int = sp.getInt("soon_${p.name}", 0)
+    fun setSoon(p: Prayer, v: Int) = sp.edit().putInt("soon_${p.name}", v.coerceIn(0, 30)).apply()
+
+    /** الدقائق بين الأذان والإقامة. */
+    fun iqama(p: Prayer): Int = sp.getInt(
+        "iqama_${p.name}",
+        when (p) {
+            Prayer.FAJR -> 20
+            Prayer.MAGHRIB -> 5
+            else -> 15
+        },
+    )
+    fun setIqama(p: Prayer, v: Int) = sp.edit().putInt("iqama_${p.name}", v.coerceIn(5, 45)).apply()
+
+    /** دقائق تذكير الأذكار بعد الفجر أو بعد العصر؛ 0 = بلا تذكير. */
+    fun dhikrAlert(morning: Boolean): Int = sp.getInt(if (morning) "dhikr_morning" else "dhikr_evening", 0)
+    fun setDhikrAlert(morning: Boolean, v: Int) =
+        sp.edit().putInt(if (morning) "dhikr_morning" else "dhikr_evening", v.coerceIn(0, 60)).apply()
+
+    /** دقائق منبّه السحور قبل الإمساك في رمضان؛ 0 = بلا منبّه. */
+    var suhoor: Int
+        get() = sp.getInt("suhoor", 0)
+        set(v) = sp.edit().putInt("suhoor", v.coerceIn(0, 120)).apply()
+
+    var qiyamAlert: Boolean
+        get() = sp.getBoolean("qiyam", false)
+        set(v) = sp.edit().putBoolean("qiyam", v).apply()
+
+    /** وقت إعادة الرنين بعد الصامت؛ 0 = الرنين ليس موقوفًا من التطبيق. */
+    var silentUntil: Long
+        get() = sp.getLong("silentUntil", 0)
+        set(v) = sp.edit().putLong("silentUntil", v).apply()
+
+    /** أيام رمضان التي لم تُقضَ بعد. */
+    var owedFasts: Int
+        get() = sp.getInt("owedFasts", 0)
+        set(v) = sp.edit().putInt("owedFasts", v.coerceIn(0, 999)).apply()
+
+    var tasbih: Int
+        get() = sp.getInt("tasbih", 0)
+        set(v) = sp.edit().putInt("tasbih", v).apply()
+
     /** معرّف الأذان المختار للفجر أو لبقية الصلوات؛ فارغ = لا شيء. */
     fun adhanId(fajr: Boolean): String =
         if (fajr) sp.getString("adhan_fajr", null) ?: Adhan.DEFAULT_FAJR

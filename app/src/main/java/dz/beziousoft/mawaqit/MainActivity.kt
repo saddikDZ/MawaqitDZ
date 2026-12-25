@@ -1,5 +1,6 @@
 package dz.beziousoft.mawaqit
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -41,14 +42,28 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 
 class MainActivity : ComponentActivity() {
+    /** الشاشة الفرعية المفتوحة: من قائمة «المزيد» أو من إشعار؛ فارغ = لا شيء. */
+    private var page by mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getString("page") ?: intent.getStringExtra("page").orEmpty()
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT))
         setContent {
             AppTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { App() }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { App(page) { page = it } }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("page")?.let { page = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("page", page)
     }
 
     override fun onResume() {
@@ -104,7 +119,7 @@ fun AppTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun App() {
+fun App(page: String, open: (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var version by remember { mutableIntStateOf(0) } // يتغير مع كل تعديل للإعدادات لإعادة الحساب
@@ -125,6 +140,11 @@ fun App() {
         return
     }
 
+    if (page.isNotEmpty()) {
+        ExtraPage(page, prefs) { open("") }
+        return
+    }
+
     var trip by rememberSaveable { mutableStateOf(false) }
     if (trip) {
         TripScreen(prefs) { trip = false }
@@ -134,6 +154,7 @@ fun App() {
     val tabs = listOf(
         "المواقيت" to R.drawable.ic_clock,
         "رمضان" to R.drawable.ic_moon,
+        "المزيد" to R.drawable.ic_grid,
         "الإعدادات" to R.drawable.ic_tune,
     )
     Scaffold(
@@ -154,6 +175,7 @@ fun App() {
             when (tab) {
                 0 -> TodayScreen(prefs, version) { picking = true }
                 1 -> RamadanScreen(prefs, version, onTrip = { trip = true }) { picking = true }
+                2 -> MoreScreen(prefs, version, open)
                 else -> SettingsScreen(prefs, version, changed)
             }
         }

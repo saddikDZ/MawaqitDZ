@@ -167,17 +167,23 @@ fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
     val left = if (next != null) t[next] * 60L - second else tomorrow[Prayer.FAJR] * 60L + 86_400L - second
     val shown = next ?: Prayer.FAJR
     val fasting = today in ramadan
+    val waiting = if (prefs.shows("iqama")) Extras.waitingIqama(t, second, prefs::iqama) else null
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Hero(sky((second / 60).toInt(), t), photo = true) {
             WilayaButton(prefs, onPick)
             SunArc(t, (second / 60f))
             Text(
-                if (fasting && shown == Prayer.MAGHRIB) "بقي على الإفطار" else "بقي على ${shown.ar}",
+                when {
+                    waiting != null -> "بقي على إقامة ${waiting.ar}"
+                    fasting && shown == Prayer.MAGHRIB -> "بقي على الإفطار"
+                    else -> "بقي على ${shown.ar}"
+                },
                 color = Color.White, style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                countdown(left), color = Color.White, fontSize = 46.sp, lineHeight = 58.sp,
+                countdown(if (waiting != null) (t[waiting] + prefs.iqama(waiting)) * 60L - second else left),
+                color = Color.White, fontSize = 46.sp, lineHeight = 58.sp,
                 fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall,
             )
             Text(today.longAr(), color = Color.White, style = MaterialTheme.typography.bodyLarge)
@@ -188,7 +194,9 @@ fun TodayScreen(prefs: Prefs, version: Int, onPick: () -> Unit) {
             for (p in Prayer.entries) {
                 val name = if (fasting && p == Prayer.MAGHRIB) "المغرب والإفطار" else p.ar
                 TimeRow(name, t[p], p == next)
+                if (p == Prayer.SUNRISE && prefs.shows("night")) TimeRow("الضحى", Extras.duha(t), false)
             }
+            if (prefs.shows("night")) TimeRow("الثلث الأخير من الليل", Extras.lastThird(t, tomorrow), false)
         }
     }
 }
@@ -572,6 +580,9 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
             }
         }
 
+        Section("الإضافات")
+        ExtraSettings(prefs, changed)
+
         Section("صوت الأذان")
         AdhanLibrary(prefs)
         TextButton(onClick = { credits = true }) { Text("مصادر الأصوات والبيانات") }
@@ -697,7 +708,7 @@ private fun AdhanLibrary(prefs: Prefs) {
             }
             Row {
                 TextButton(onClick = {
-                    AdhanService.start(context, id, "تجربة الأذان", Adhan.name(prefs, id), preview = true)
+                    AdhanService.start(context, id, "تجربة الأذان", Adhan.name(prefs, id), force = true)
                 }) { Text("استماع") }
                 if (!Adhan.isBuiltIn(id)) {
                     TextButton(onClick = {

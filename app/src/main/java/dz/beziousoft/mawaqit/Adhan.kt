@@ -15,7 +15,10 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.File
@@ -23,6 +26,9 @@ import java.io.File
 /** مكتبة الأذان: تسجيلات مرفقة برخص مفتوحة (AUDIO_LICENSES.md)، وملفات يضيفها المستخدم من هاتفه. */
 object Adhan {
     private const val MAX_BYTES = 20L * 1024 * 1024
+
+    /** نغمة منبّه الهاتف، لمنبّه السحور. */
+    const val ALARM = "alarm"
 
     const val DEFAULT_MAIN = "raw:khalaf_1"
     const val DEFAULT_FAJR = "raw:khalaf_fajr"
@@ -46,6 +52,7 @@ object Adhan {
 
     fun uri(context: Context, id: String): Uri? {
         if (id.isEmpty()) return null
+        if (id == ALARM) return Settings.System.DEFAULT_ALARM_ALERT_URI
         BUILT_IN[id]?.let { return Uri.parse("android.resource://${context.packageName}/${it.res}") }
         return file(context, id).takeIf { it.exists() }?.let { Uri.fromFile(it) }
     }
@@ -125,6 +132,8 @@ object Adhan {
 class AdhanService : Service() {
     private var player: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
+    private var alarm = false
+    private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -135,6 +144,7 @@ class AdhanService : Service() {
         }
         val title = intent.getStringExtra("title").orEmpty()
         val text = intent.getStringExtra("text").orEmpty()
+        alarm = intent.getStringExtra("id") == Adhan.ALARM
         ServiceCompat.startForeground(
             this, ID, notification(title, text, true), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
         )
@@ -170,8 +180,11 @@ class AdhanService : Service() {
             p.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
             p.setDataSource(this, source)
             p.setOnCompletionListener { finish(title, text) }
+            p.isLooping = alarm
             p.prepare()
             p.start()
+            // المنبّه يتكرر حتى يوقفه المستخدم، ثلاث دقائق على الأكثر
+            if (alarm) handler.postDelayed({ finish(title, text) }, 3 * 60_000L)
             true
         } catch (e: Exception) {
             false
@@ -186,6 +199,7 @@ class AdhanService : Service() {
     }
 
     private fun release() {
+        handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
         focus?.let { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }
@@ -219,7 +233,7 @@ class AdhanService : Service() {
         if (playing) {
             b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setDeleteIntent(stop)
-                .addAction(R.drawable.ic_moon, "إيقاف الأذان", stop)
+                .addAction(R.drawable.ic_moon, if (alarm) "إيقاف المنبّه" else "إيقاف الأذان", stop)
         }
         return b.build()
     }
@@ -228,11 +242,11 @@ class AdhanService : Service() {
         private const val STOP = "stop"
         private const val ID = 2
 
-        /** يعيد false إن وجب الاكتفاء بالإشعار العادي (لا ملف، هاتف صامت، إذن ناقص). */
-        fun start(context: Context, id: String, title: String, text: String, preview: Boolean = false): Boolean {
+        /** force: يعمل ولو كان الهاتف صامتًا (تجربة الصوت أو منبّه السحور). يعيد false إن وجب الاكتفاء بالإشعار العادي (لا ملف، هاتف صامت، إذن ناقص). */
+        fun start(context: Context, id: String, title: String, text: String, force: Boolean = false): Boolean {
             if (Adhan.uri(context, id) == null || !Alarms.canNotify(context)) return false
             val audio = context.getSystemService(AudioManager::class.java)
-            if (!preview && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
+            if (!force && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
             val intent = Intent(context, AdhanService::class.java)
                 .putExtra("id", id).putExtra("title", title).putExtra("text", text)
             return try {
