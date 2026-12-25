@@ -574,7 +574,6 @@ fun SettingsScreen(prefs: Prefs, version: Int, changed: () -> Unit) {
 
         Section("صوت الأذان")
         AdhanLibrary(prefs)
-        AlgerianAdhans()
         TextButton(onClick = { credits = true }) { Text("مصادر الأصوات والبيانات") }
         Text(
             "ألغِ التحديد إن أردت إشعارًا دون أذان. إن لم تحدد أذانًا للفجر، يُستعمل أذان بقية الصلوات. في الوضع الصامت أو الاهتزاز يصلك إشعار دون أذان. مستوى الصوت هو مستوى صوت المنبّه.",
@@ -713,49 +712,12 @@ private fun AdhanLibrary(prefs: Prefs) {
     OutlinedButton(
         onClick = { pick.launch(arrayOf("audio/*")) },
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    ) { Text("إضافة أذان من الهاتف") }
+    ) { Text("إضافة أذان من الهاتف (ملف أو عدة ملفات)") }
     if (failed > 0) {
         Text(
             "تعذّرت إضافة $failed من الملفات. اختر ملفات صوتية أصغر من 20 ميغابايت.",
             color = scheme.error, style = MaterialTheme.typography.bodyMedium,
         )
-    }
-}
-
-private const val ISLAMWEB = "https://audio.islamweb.net/audio/index.php?page="
-
-/** صفحات التنزيل الرسمية. التسجيلات غير مرفقة لأن شروط الموقع تحصر استعمالها في الاستعمال الشخصي. */
-private val ALGERIAN_ADHANS = listOf(
-    "رابح بن دراح الجزائري" to "audioinfo&audioid=456572",
-    "رياض الجزائري" to "audioinfo&audioid=317698",
-    "حاج سليمان مختار" to "audioinfo&audioid=206928",
-    "أبو ياسر الجزائري" to "audioinfo&audioid=320111",
-    "أذان الفجر، الجزائر" to "audioinfo&audioid=122657",
-    "كل المؤذنين" to "AudioGroup&Gtype=1",
-)
-
-@Composable
-private fun AlgerianAdhans() {
-    val context = LocalContext.current
-    val scheme = MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) { Text("أصوات مؤذنين جزائريين") }
-    if (!open) return
-    Text(
-        "1. اضغط «فتح الصفحة» ونزّل الأذان من موقع إسلام ويب.\n2. ارجع إلى هنا واضغط «إضافة أذان من الهاتف» واختر الملف.\n" +
-            "التنزيل لاستعمالك الشخصي، والتسجيلات ملك لأصحابها.",
-        Modifier.padding(vertical = 6.dp), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-    )
-    for ((name, page) in ALGERIAN_ADHANS) {
-        SettingRow(name) {
-            TextButton(onClick = {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ISLAMWEB + page)))
-                } catch (e: ActivityNotFoundException) {
-                    // لا يوجد متصفح على الهاتف
-                }
-            }) { Text("فتح الصفحة") }
-        }
     }
 }
 
