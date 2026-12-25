@@ -70,7 +70,7 @@ class PrayerWidget : AppWidgetProvider() {
             return out
         }
 
-        private fun build(context: Context, after: Long, w: Int, h: Int): RemoteViews {
+        internal fun build(context: Context, after: Long, w: Int, h: Int): RemoteViews {
             val prefs = Prefs(context)
             val now = Instant.ofEpochMilli(after).atZone(ALGIERS)
             val second = now.toLocalTime().toSecondOfDay().toLong()
