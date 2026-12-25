@@ -28,7 +28,7 @@ object PrintLayout {
         // مراكز الأعمدة من اليمين إلى اليسار
         val times = listOf(372f, 320f, 268f, 216f, 164f, 112f, 60f)
         out += Box(left, top, right - left, head, true)
-        out += Text(tr("رمضان", "Ramadan", "Ramadan"), 541f, top + 16.5f, 11f, true)
+        out += Text(tr("رمضان", "N°", "No."), 541f, top + 16.5f, 11f, true)
         out += Text(tr("اليوم والتاريخ", "Date", "Date"), 512f, top + 16.5f, 11f, true, Align.RIGHT)
         listOf(tr("الإمساك", "Imsak", "Imsak"), tr("الفجر", "Fajr", "Fajr"), tr("الشروق", "Chourouk", "Sunrise"), tr("الظهر", "Dhouhr", "Dhuhr"), tr("العصر", "Asr", "Asr"), tr("الإفطار", "Iftar", "Iftar"), tr("العشاء", "Icha", "Isha")).forEachIndexed { i, s ->
             out += Text(s, times[i], top + 16.5f, 11f, true)
