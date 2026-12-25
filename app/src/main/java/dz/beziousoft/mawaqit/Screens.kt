@@ -347,7 +347,7 @@ private fun RamadanCounter(prefs: Prefs, version: Int, ramadan: Ramadan, now: Zo
     if (today !in ramadan) {
         val days = ramadan.start.toEpochDay() - today.toEpochDay()
         Text(tr("بقي على رمضان ${ramadan.year}", "Ramadan ${ramadan.year} dans", "Ramadan ${ramadan.year} in"), color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Text(tr("$days يومًا", "$days j", "$days days"), color = Color.White, fontSize = 40.sp, lineHeight = 54.sp, style = MaterialTheme.typography.headlineSmall)
+        Text(tr("$days يومًا", "$days jours", "$days days"), color = Color.White, fontSize = 40.sp, lineHeight = 54.sp, style = MaterialTheme.typography.headlineSmall)
         Text(tr("المنتظر: ${ramadan.start.longText()}", "Date prévue : ${ramadan.start.longText()}", "Expected: ${ramadan.start.longText()}"), color = Color.White, style = MaterialTheme.typography.bodyLarge)
         return
     }
