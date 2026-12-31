@@ -94,13 +94,14 @@ fun MoreScreen(prefs: Prefs, version: Int, open: (String) -> Unit) {
                 )
             }
             if (prefs.shows("fasts")) add(Triple("F", tr("قضاء الصيام", "Jeûnes à rattraper", "Fasts to make up"), tr("الأيام التي عليك من رمضان", "Les jours de Ramadan qui vous restent", "Ramadan days you still owe")))
+            add(Triple("H", tr("طريقة الاستعمال", "Mode d'emploi", "How to use"), tr("شرح التطبيق خطوة بخطوة", "L'application pas à pas", "The app step by step")))
         }
     }
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
         TitleBar(tr("المزيد", "Plus", "More"))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp)) {
-            if (rows.isEmpty()) {
+            if (rows.size == 1) {
                 Text(
                     tr("أخفيتَ كل الإضافات. يمكنك إظهارها من الإعدادات.", "Vous avez tout masqué. Vous pouvez les réafficher dans les réglages.", "You have hidden everything. You can show them again in the settings."), Modifier.padding(16.dp),
                     color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
@@ -129,6 +130,7 @@ fun ExtraPage(key: String, prefs: Prefs, close: () -> Unit) {
             section(key) ?: when (key) {
                 "Q" -> tr("اتجاه القبلة", "Direction de la qibla", "Qibla direction")
                 "G" -> tr("معايدة العيد", "Vœux de l'Aïd", "Eid greeting")
+                "H" -> tr("طريقة الاستعمال", "Mode d'emploi", "How to use")
                 "T" -> tr("التسبيح", "Tasbih", "Tasbih")
                 else -> tr("قضاء الصيام", "Jeûnes à rattraper", "Fasts to make up")
             },
@@ -137,6 +139,7 @@ fun ExtraPage(key: String, prefs: Prefs, close: () -> Unit) {
         when (key) {
             "Q" -> QiblaPage(prefs)
             "G" -> EidPage(prefs)
+            "H" -> GuidePage()
             "T" -> TasbihPage(prefs)
             "F" -> FastsPage(prefs)
             else -> AdhkarPage(key)
@@ -435,5 +438,31 @@ private fun FastsPage(prefs: Prefs) {
             tr("يبقى العدد في هاتفك فقط. لأحكام القضاء والفدية اسأل إمام مسجدك.", "Ce nombre reste sur votre téléphone. Pour les règles du rattrapage et de la compensation, demandez à votre imam.", "This number stays on your phone. For rulings on making up fasts, ask your imam."),
             textAlign = TextAlign.Center, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
         )
+    }
+}
+
+// ---------------------------------------------------------------- طريقة الاستعمال
+
+@Composable
+private fun GuidePage() {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val guide = remember {
+        context.resources.openRawResource(R.raw.guide).bufferedReader().useLines { Guide.parse(it, Lang.current) }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        for ((title, lines) in guide) {
+            Text(
+                title, Modifier.padding(top = 14.dp, bottom = 6.dp),
+                color = scheme.primary, style = MaterialTheme.typography.titleMedium,
+            )
+            for (line in lines) Row(Modifier.padding(vertical = 4.dp)) {
+                Text("•", Modifier.padding(end = 8.dp), color = scheme.primary, style = MaterialTheme.typography.bodyLarge)
+                Text(line, color = scheme.onBackground, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
     }
 }

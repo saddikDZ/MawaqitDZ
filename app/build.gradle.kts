@@ -11,8 +11,8 @@ android {
         applicationId = "dz.beziousoft.mawaqit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
     }
     signingConfigs {
         // مفتاح تجريبي ثابت: يسمح بتحديث النسخة التجريبية دون حذفها. لا يُستعمل للنشر.

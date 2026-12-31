@@ -104,4 +104,10 @@ class ExtrasTest {
         }
         assertEquals("الأربعاء 10 فيفري 2027", d.longText())
     }
+
+    @Test fun guideInThreeLanguages() {
+        val all = listOf("ar", "fr", "en").map { l -> File("src/main/res/raw/guide.txt").useLines { Guide.parse(it, l) } }
+        assertEquals(7, all[0].size)
+        for (g in all) assertEquals(all[0].map { it.second.size }, g.map { it.second.size })
+    }
 }
