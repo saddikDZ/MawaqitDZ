@@ -41,6 +41,8 @@ object Adhan {
         DEFAULT_MAIN to BuiltIn("أحمد خلف 1", "Ahmed Khalaf 1", R.raw.khalaf_1),
         "raw:khalaf_2" to BuiltIn("أحمد خلف 2", "Ahmed Khalaf 2", R.raw.khalaf_2),
         "raw:azeez" to BuiltIn("عاقب عزيز", "Aaqib Azeez", R.raw.azeez),
+        "raw:adam" to BuiltIn("أذان (تسجيل آدم)", "Adam", R.raw.adam),
+        "raw:andrewler" to BuiltIn("أذان (تسجيل أندرولر)", "Andrewler", R.raw.andrewler),
         DEFAULT_FAJR to BuiltIn("أحمد خلف (أذان الفجر)", "Ahmed Khalaf (Fajr)", R.raw.khalaf_fajr),
     )
 
