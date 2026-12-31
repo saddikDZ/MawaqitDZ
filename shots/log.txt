@@ -1,0 +1,8 @@
+tap المزيد -> 403 2148
+tap طريقة الاستعمال -> 865 1745
+tap رجوع -> 978 297
+tap الإعدادات -> 127 2148
+tap استماع -> 936 1642
+  AudioPlaybackConfiguration piid:127 deviceId:2 type:android.media.MediaPlayer u/pid:10174/5582 state:started attr:AudioAttributes: usage=USAGE_ALARM content=CONTENT_TYPE_MUSIC flags=0x800 tags= bundle=null sessionId:0
+12-25 15:02:39:243 player piid:119 state:started DeviceId:0
+12-25 15:03:14:650 player piid:127 state:started DeviceId:0
